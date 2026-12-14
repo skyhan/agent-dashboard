@@ -1,0 +1,104 @@
+name: Build Windows Viewer
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: 'Publish an existing successful build artifact instead of rebuilding (optional)'
+        required: false
+        type: string
+      release_tag:
+        description: 'Existing draft release tag for artifact publishing'
+        required: false
+        type: string
+permissions:
+  contents: read
+jobs:
+  publish-existing:
+    if: inputs.artifact_run_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: agent-dashboard-viewer-win-x64
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+          path: release-assets
+      - name: Upload existing Windows assets and publish complete release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUILD_RUN_ID: ${{ inputs.artifact_run_id }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess
+          tag = os.environ['RELEASE_TAG']
+          assert re.fullmatch(r'v\d+\.\d+\.\d+', tag), 'Invalid release tag'
+          def gh(*args):
+              return subprocess.check_output(['gh', *args], text=True)
+          release = json.loads(gh('release', 'view', tag, '--json', 'isDraft,targetCommitish,assets'))
+          build = json.loads(gh('run', 'view', os.environ['BUILD_RUN_ID'], '--json', 'conclusion,headSha'))
+          assert release['isDraft'] and build['conclusion'] == 'success'
+          assert release['targetCommitish'] == build['headSha'], 'Build and release source mismatch'
+          manifests = list(pathlib.Path('release-assets').rglob('latest-viewer-win32-x64.json'))
+          assert len(manifests) == 1
+          manifest = manifests[0]
+          data = json.loads(manifest.read_text())
+          assert data['version'] == tag[1:] and data['platform'] == 'win32' and data['arch'] == 'x64'
+          name = f'Agent-Dashboard-Viewer-{tag[1:]}-win-x64-Setup.exe'
+          assert data['installerName'] == name
+          installer = manifest.parent / name
+          assert installer.stat().st_size == data['size']
+          assert hashlib.sha256(installer.read_bytes()).hexdigest() == data['sha256']
+          subprocess.run(['gh', 'release', 'upload', tag, str(installer), str(manifest)], check=True)
+          assets = json.loads(gh('release', 'view', tag, '--json', 'assets'))['assets']
+          expected = {name, manifest.name, f'Agent-Dashboard-Collector-{tag[1:]}.zip', 'latest.json'}
+          assert len(assets) == 4 and {a['name'] for a in assets} == expected
+          assert all(a['state'] == 'uploaded' and a['size'] > 0 for a in assets)
+          subprocess.run(['gh', 'release', 'edit', tag, '--draft=false', '--latest'], check=True)
+          print(f'Published {tag} for Mac arm64 and Windows x64')
+          PY
+  build:
+    if: inputs.artifact_run_id == ''
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      # The main pnpm lockfile contains private registry URLs. This isolated
+      # toolchain installs no collector dependencies and leaves the lockfile intact.
+      - name: Prepare isolated viewer toolchain
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:GITHUB_WORKSPACE 'app'
+          $tools = Join-Path $root '.viewer-tools'
+          New-Item -ItemType Directory -Path $tools -Force | Out-Null
+          '{"name":"viewer-build-tools","version":"1.0.0","private":true}' | Set-Content -Encoding utf8 (Join-Path $tools 'package.json')
+          npm install --prefix $tools --no-audit --no-fund --registry=https://registry.npmjs.org electron@43.4.1 electron-builder@26.15.3 esbuild@0.28.2 @electron/asar@3.4.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Junction -Path (Join-Path $root 'node_modules') -Target (Join-Path $tools 'node_modules') | Out-Null
+      - name: Test viewer isolation and updater
+        working-directory: app
+        shell: pwsh
+        run: |
+          node --test src/main/viewer.test.mjs src/main/viewer-updater.test.mjs scripts/package-windows.test.mjs src/main/pet-window.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows installer and manifest
+        working-directory: app
+        run: node scripts/package-windows.mjs
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Upload installer and update manifest (no publishing)
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-dashboard-viewer-win-x64
+          if-no-files-found: error
+          path: |
+            app/release/viewer-win-x64-*/Agent-Dashboard-Viewer-*-win-x64-Setup.exe
+            app/release/viewer-win-x64-*/latest-viewer-win32-x64.json

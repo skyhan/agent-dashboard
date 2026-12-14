@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>设备管理 — Agent Dashboard Collector</title>
+<style>
+  :root { --ink:#ddd; --dim:#888; --faint:#555; --line:#2a2a2a; --accent:#7aa6c2; --ok:#3ad06a; --warn:#e0a458; --err:#e05858; }
+  * { box-sizing: border-box; }
+  body {
+    background:#0d0d0f; color:var(--ink); margin:0; padding:16px 20px 40px;
+    font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    -webkit-user-select: none; user-select: none;
+  }
+  h1 { font-size:15px; font-weight:600; margin:0 0 2px; }
+  h3 { font-size:13px; font-weight:600; margin:0 0 8px; }
+  .sub { color:var(--faint); font-size:11px; margin-bottom:18px; }
+  .card {
+    background:#131316; border:1px solid var(--line); border-radius:6px;
+    padding:14px 16px; margin-bottom:16px; max-width:880px;
+  }
+  .card p { color:var(--dim); font-size:12px; margin:0 0 10px; }
+  .notice {
+    background:#1a1a12; border:1px solid #3a3422; color:#c8b878;
+    padding:8px 10px; border-radius:4px; font-size:12px; margin:10px 0; line-height:1.6;
+  }
+  .row { display:flex; gap:8px; align-items:center; }
+  button {
+    background:#1b1b1f; color:#ccc; border:1px solid #333; border-radius:4px;
+    padding:7px 16px; font:13px ui-monospace, monospace; cursor:pointer;
+  }
+  button:hover { border-color:var(--accent); color:var(--ink); }
+  button.primary { background:#2a3a46; border-color:#3a5a6e; color:#cfe6f0; }
+  button.danger { background:#3a1a1a; border-color:#5a2a2a; color:#e0a8a8; }
+  button:disabled { opacity:.5; cursor:default; }
+  .badge {
+    font-size:11px; padding:3px 8px; border-radius:3px; border:1px solid #333;
+    background:#1b1b1f; white-space:nowrap;
+  }
+  .badge.ok { color:var(--ok); border-color:#2a4a2a; background:#152015; }
+  .badge.warn { color:var(--warn); border-color:#4a3a1a; background:#201810; }
+  .badge.err { color:var(--err); border-color:#4a1a1a; background:#201010; }
+  .badge.idle { color:var(--dim); }
+  .mono-dim { font-size:11px; color:var(--dim); }
+  .log {
+    background:#08080a; border:1px solid var(--line); border-radius:4px;
+    padding:8px; height:260px; overflow-y:auto; font:11px/1.5 ui-monospace, monospace;
+    white-space:pre-wrap; word-break:break-all; -webkit-user-select:text; user-select:text;
+    margin-top:10px;
+  }
+  .log .t { color:var(--faint); margin-right:8px; }
+  .log .l-stdout { color:#bbb; }
+  .log .l-stderr { color:var(--warn); }
+  .log .l-system { color:var(--accent); }
+  .hint { color:var(--dim); font-size:11px; line-height:1.7; margin-top:8px; }
+  .fld { color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  select { background:#1b1b1f; color:var(--ink); border:1px solid #333; border-radius:4px; padding:5px; font:13px ui-monospace, monospace; }
+  #brErr, #flErr { min-height:20px; }
+  .err-box { color:var(--err); font-size:12px; }
+  .tab-row { display:flex; gap:0; border-bottom:1px solid var(--line); margin-bottom:18px; max-width:880px; }
+  .tab-row button { border:none; border-bottom:2px solid transparent; border-radius:0; background:none; padding:10px 20px; }
+  .tab-row button.on { border-bottom-color:var(--accent); color:var(--ink); }
+</style>
+</head>
+<body>
+  <h1>设备管理</h1>
+  <div class="sub">collector 本地 · 桥接与固件烧录 · 仅本机访问（127.0.0.1）</div>
+
+  <div class="tab-row">
+    <button data-tab="bridge" class="on">串口桥接<span class="dot" id="dotBridge" style="margin-left:6px"></span></button>
+    <button data-tab="flash">固件烧录<span class="dot" id="dotFlash" style="margin-left:6px"></span></button>
+    <button data-tab="sysinfo">本机状态<span class="dot" id="dotSys" style="margin-left:6px"></span></button>
+  </div>
+
+  <!-- ════════════════ 串口桥接 ════════════════ -->
+  <section class="tabpane" id="pane-bridge">
+    <div class="card">
+      <h3>串口桥接</h3>
+      <p>
+        通过 USB 线，每 2 秒把一帧屏幕数据推给 ESP32。collector 启动时自动开启推送；
+        烧录固件前需先<span style="color:var(--warn)">暂停</span>释放串口，烧完再恢复。
+      </p>
+      <div class="notice">
+        ⚠️ 串口同一时刻只能被一个程序占用。桥接<span style="color:var(--warn)">推送中</span>时无法烧录固件，
+        也无法用 <code>pio device monitor</code> 看日志。
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <button id="brStart" class="primary">▶ 恢复推送</button>
+        <button id="brStop">■ 暂停（释放串口）</button>
+        <span id="brBadge" class="badge idle" style="align-self:center">检测中…</span>
+        <span id="brMeta" class="mono-dim" style="align-self:center"></span>
+      </div>
+      <div id="brErr"></div>
+      <div class="log" id="brLog"></div>
+      <div class="hint">下方实时显示桥接运行日志：连接状态、推送统计、板子串口输出。</div>
+    </div>
+  </section>
+
+  <!-- ════════════════ 固件烧录 ════════════════ -->
+  <section class="tabpane" id="pane-flash" style="display:none">
+    <div class="card">
+      <h3>固件烧录</h3>
+      <div class="notice">
+        ⚠️ <b>固件、中文字体、分区表是三份独立烧录的东西。</b>
+        「烧录固件」<b>不会</b>带上字体 —— 改了 <code>data/cn16.vlw</code> 却只烧固件，
+        屏幕上中文会消失，看起来像字体 bug。按下方每个按钮的说明对照选择。
+      </div>
+
+      <div class="row" style="margin-bottom:6px;align-items:center">
+        <label class="fld" style="margin:0 8px 0 0">环境</label>
+        <select id="flEnv"></select>
+        <span id="flBoard" class="badge idle" style="margin-left:8px">板子检测中…</span>
+      </div>
+
+      <div id="flBtns" class="row" style="margin:12px 0"></div>
+      <div id="flDesc" class="hint"></div>
+
+      <div class="row" style="margin:12px 0">
+        <span id="flBadge" class="badge idle" style="align-self:center">空闲</span>
+        <span id="flMeta" class="mono-dim" style="align-self:center"></span>
+        <button id="flCancel" class="danger" style="display:none">■ 中止</button>
+      </div>
+      <div id="flErr"></div>
+      <div class="log" id="flLog"></div>
+    </div>
+  </section>
+
+  <!-- ════════════════ 本机状态 ════════════════ -->
+  <section class="tabpane" id="pane-sysinfo" style="display:none">
+    <div class="row" style="margin-bottom:12px">
+      <button id="sysRefresh" class="primary">▶ 刷新</button>
+      <span class="mono-dim" style="align-self:center">进程 / 连接中心 / 板子 / 扫描配置 / launchd</span>
+    </div>
+    <div id="sysGrid"></div>
+  </section>
+
+<script>
+'use strict';
+/* collector 本地控制页脚本。
+ * 路由同 server 版 /api/control/*，但：
+ *   - 串口桥接的 start/stop 语义 = 恢复推送 / 暂停（collector 桥是常驻的）
+ *   - 不需要 token（本地 127.0.0.1 免鉴权）
+ *   - 不需要 IS_LOCAL 判定（本页只在本地开） */
+
+const $ = (id) => document.getElementById(id);
+const api = async (path, opts) => {
+  const r = await fetch(path, opts);
+  let body = null;
+  try { body = await r.json(); } catch {}
+  if (!r.ok) {
+    const err = new Error(body?.error || body?.detail || `HTTP ${r.status}`);
+    err.body = body;
+    throw err;
+  }
+  return body;
+};
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+  ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const fmtDur = (sec) => {
+  if (sec == null) return '—';
+  if (sec < 60) return sec + 's';
+  if (sec < 3600) return Math.floor(sec/60) + 'm' + (sec%60) + 's';
+  return Math.floor(sec/3600) + 'h' + Math.floor((sec%3600)/60) + 'm';
+};
+const fmtTime = (ts) => {
+  const d = new Date(ts); const p = (n) => String(n).padStart(2,'0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+const showErr = (el, msg) => {
+  el.innerHTML = msg ? `<div class="err-box">${esc(msg)}</div>` : '';
+};
+const yn = (v, y='是', n='否') => v ? y : n;
+// 键值行：用已有的 .fld 标签样式，内联布局（本页没有 .kv/.grid2 类）。
+const kv = (o) => Object.entries(o).map(([k,v]) =>
+  `<div style="display:flex;gap:10px;align-items:baseline;margin:3px 0">
+     <span class="fld" style="min-width:96px;flex-shrink:0">${esc(k)}</span><span>${v}</span>
+   </div>`).join('');
+
+/* ── tab 切换 ── */
+document.querySelectorAll('.tab-row button').forEach((b) => {
+  b.onclick = () => switchTab(b.dataset.tab);
+});
+function switchTab(name) {
+  document.querySelectorAll('.tab-row button').forEach((b) =>
+    b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tabpane').forEach((p) =>
+    p.style.display = p.id === 'pane-' + name ? '' : 'none');
+  // 本机状态：进入时刷新一次（板子/launchd 探测较重，不挂常驻轮询）。
+  if (name === 'sysinfo') refreshSys();
+}
+
+/* ── 日志窗（SSE）── */
+function makeLogView(el, path) {
+  let es = null; let lastSeq = 0;
+  const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  const append = (line) => {
+    const stick = atBottom();
+    const div = document.createElement('div');
+    div.className = 'l-' + line.stream;
+    div.innerHTML = `<span class="t">${fmtTime(line.ts)}</span>${esc(line.text)}`;
+    el.appendChild(div);
+    lastSeq = Math.max(lastSeq, line.seq);
+    while (el.childElementCount > 600) el.removeChild(el.firstChild);
+    if (stick) el.scrollTop = el.scrollHeight;
+  };
+  return {
+    open() {
+      if (es) return;
+      es = new EventSource(path + (lastSeq ? '?after=' + lastSeq : ''));
+      es.onmessage = (e) => {
+        try {
+          const d = JSON.parse(e.data);
+          if (d.type === 'backlog') d.lines.forEach(append);
+          else if (d.type === 'line') append(d.line);
+        } catch {}
+      };
+    },
+    close() { if (es) { es.close(); es = null; } },
+  };
+}
+
+/* ═══════════ 串口桥接 ═══════════ */
+const brLog = makeLogView($('brLog'), '/api/control/bridge/log');
+let brTimer = null;
+
+function renderBridge(s) {
+  const badge = $('brBadge');
+  // collector 桥状态：running / paused / waiting / stopped / disabled
+  const map = {
+    running:  ['ok',   '推送中'],
+    paused:   ['warn', '已暂停'],
+    waiting:  ['idle', '等待板子'],
+    stopped:  ['idle', '已停止'],
+    disabled: ['idle', '未启用'],
+  };
+  const [cls, label] = map[s.status] || ['idle', s.status];
+  badge.className = 'badge ' + cls;
+  badge.textContent = label;
+
+  $('brMeta').textContent = s.status === 'running' && s.since
+    ? `已推送 ${fmtDur(Math.round((Date.now()-s.since)/1000))}`
+    : s.busy ? '串口占用中' : '';
+
+  // 推送中 → 可暂停；非推送中 → 可恢复
+  $('brStop').disabled = s.status !== 'running';
+  $('brStart').disabled = s.status === 'running' || s.status === 'disabled';
+
+  $('dotBridge').style.color = s.status === 'running' ? 'var(--ok)' : (s.status === 'paused' ? 'var(--warn)' : 'var(--faint)');
+  $('dotBridge').textContent = s.status === 'running' ? '●' : (s.status === 'paused' ? '◐' : '○');
+}
+
+async function pollBridge() {
+  try { renderBridge(await api('/api/control/bridge')); }
+  catch { /* 容错 */ }
+}
+
+$('brStart').onclick = async () => {
+  showErr($('brErr'), '');
+  try { await api('/api/control/bridge/start', { method:'POST' }); }
+  catch (e) { showErr($('brErr'), e.message); }
+  pollBridge();
+};
+$('brStop').onclick = async () => {
+  showErr($('brErr'), '');
+  try { await api('/api/control/bridge/stop', { method:'POST' }); }
+  catch (e) { showErr($('brErr'), e.message); }
+  pollBridge();
+};
+
+/* ═══════════ 固件烧录 ═══════════ */
+const flLog = makeLogView($('flLog'), '/api/control/flash/log');
+let flTimer = null; let flTargets = null;
+
+function renderFlash(s) {
+  if (!flTargets && s.targets) {
+    flTargets = s.targets;
+    $('flEnv').innerHTML = s.envs.map((e) => `<option value="${esc(e)}">${esc(e)}</option>`).join('');
+    $('flBtns').innerHTML = Object.entries(s.targets).map(([k,v]) =>
+      `<button data-target="${esc(k)}" class="${v.danger?'danger':''}">${esc(v.label)}</button>`).join('');
+    $('flDesc').innerHTML = Object.entries(s.targets).map(([,v]) =>
+      `<div style="margin-bottom:4px"><b style="color:#aaa">${esc(v.label)}</b> — ${esc(v.desc)}</div>`).join('');
+    document.querySelectorAll('#flBtns button').forEach((b) => {
+      b.onclick = () => startFlash(b.dataset.target);
+    });
+  }
+
+  const running = Boolean(s.current);
+  const job = s.current || s.last;
+  const badge = $('flBadge');
+
+  if (running) {
+    badge.className = 'badge warn';
+    badge.textContent = (flTargets?.[s.current.target]?.label || s.current.target) + ' 进行中…';
+    $('flMeta').textContent = `已用 ${fmtDur(Math.round((Date.now()-s.current.startedAt)/1000))}`;
+  } else if (job) {
+    const okMap = { success:['ok','成功'], failed:['err','失败'], cancelled:['idle','已中止'] };
+    const [cls, label] = okMap[job.status] || ['idle', job.status];
+    badge.className = 'badge ' + cls;
+    badge.textContent = (flTargets?.[job.target]?.label || job.target) + ' ' + label;
+    $('flMeta').textContent = job.finishedAt ? `耗时 ${fmtDur(Math.round((job.finishedAt-job.startedAt)/1000))}` : '';
+  } else {
+    badge.className = 'badge idle'; badge.textContent = '空闲'; $('flMeta').textContent = '';
+  }
+
+  $('flCancel').style.display = running ? '' : 'none';
+  document.querySelectorAll('#flBtns button').forEach((b) => { b.disabled = running; });
+
+  if (!s.pioPath) {
+    showErr($('flErr'), '找不到 pio 命令。请安装 PlatformIO Core，或设置 PIO_PATH 环境变量。');
+    document.querySelectorAll('#flBtns button').forEach((b) => { b.disabled = true; });
+  }
+  $('dotFlash').style.color = running ? 'var(--warn)' : 'var(--faint)';
+  $('dotFlash').textContent = running ? '●' : '○';
+}
+
+async function pollFlash() {
+  try { renderFlash(await api('/api/control/flash')); } catch {}
+}
+
+async function startFlash(target) {
+  const info = flTargets?.[target];
+  if (info?.danger) {
+    if (!confirm(`【${info.label}】\n\n${info.desc}\n\n确定继续吗？`)) return;
+  }
+  showErr($('flErr'), '');
+  try {
+    await api('/api/control/flash/start', {
+      method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({ target, env: $('flEnv').value, confirm: info?.danger ? true : undefined }),
+    });
+  } catch (e) {
+    // 串口被桥占用时给明确提示
+    if (e.message && e.message.includes('串口被桥接占用')) {
+      showErr($('flErr'), e.message + ' 点上方「暂停」后重试。');
+    } else {
+      showErr($('flErr'), e.message);
+    }
+  }
+  pollFlash();
+}
+
+$('flCancel').onclick = async () => {
+  try { await api('/api/control/flash/cancel', { method:'POST' }); }
+  catch (e) { showErr($('flErr'), e.message); }
+  pollFlash();
+};
+
+/* ═══════════ 本机状态 ═══════════ */
+async function refreshSys() {
+  const grid = $('sysGrid');
+  try {
+    const d = await api('/api/control/sysinfo');
+    const c = d.center, l = d.listen, b = d.board, s = d.scan, ld = d.launchd;
+    const cards = [];
+
+    cards.push(`<div class="card"><h3>进程</h3>${kv({
+      'PID': d.process.pid,
+      '已运行': fmtDur(d.process.uptimeSec),
+      'Node': esc(d.process.node),
+      '内存 RSS': d.process.memoryMB + ' MB',
+      '工作目录': esc(d.process.cwd),
+    })}</div>`);
+
+    cards.push(`<div class="card"><h3>连接中心</h3>${kv({
+      '中心地址': esc(c.url),
+      '设备名': esc(c.deviceName),
+      '鉴权': c.tokenEnabled ? '<span class="badge ok">已配 token</span>' : '<span class="badge warn">未配</span>',
+    })}<p>collector 把解析后的事件 POST 到中心地址；token 走 collector→中心那一跳，本地控制页免鉴权。</p></div>`);
+
+    cards.push(`<div class="card"><h3>本地监听</h3>${kv({
+      '端口': l.port,
+      '绑定地址': esc(l.host),
+      '网卡地址': d.network.lan.length ? d.network.lan.map(esc).join('<br>') : '—',
+    })}<p>${esc(d.network.hint)}</p></div>`);
+
+    cards.push(`<div class="card"><h3>板子连接</h3>${kv({
+      'CH340 设备': b.present ? '<span class="badge ok">已连接</span>' : '<span class="badge warn">未检测到</span>',
+      '设备路径': esc(b.path || '—'),
+    })}${!b.present ? '<p>板子没插、用了纯充电线、或串口已被占用。烧录与串口桥接都需要它。</p>' : ''}</div>`);
+
+    cards.push(`<div class="card"><h3>扫描配置</h3>${kv({
+      'Claude': yn(s.enabled.claude),
+      'Codex': yn(s.enabled.codex),
+      'Pi': yn(s.enabled.pi),
+      'WorkBuddy': yn(s.enabled.workbuddy ?? true),
+      '串口桥接': yn(s.serial),
+      '探针落盘': yn(s.probe),
+      '回填窗口': fmtDur(Math.round(s.recentWindowMs / 1000)),
+    })}</div>`);
+
+    cards.push(`<div class="card"><h3>launchd 常驻服务</h3>${kv({
+      'Label': esc(ld.label),
+      '已安装': yn(ld.installed, '是', '否（前台运行）'),
+      'PID': ld.pid ?? '—',
+      '上次退出码': ld.lastExitCode ?? '—',
+    })}${ld.installed && ld.pid && !ld.isThisProcess
+      ? `<div class="notice">⚠️ launchd 托管的进程（pid ${esc(String(ld.pid))}）与当前这个（pid ${d.process.pid}）<b>不是同一个</b>。两者可能抢同一个端口。</div>` : ''}</div>`);
+
+    grid.innerHTML = cards.join('');
+    $('dotSys').style.color = b.present ? 'var(--ok)' : 'var(--warn)';
+    $('dotSys').textContent = b.present ? '●' : '○';
+  } catch (e) {
+    grid.innerHTML = `<div class="notice" style="color:var(--err)">加载本机状态失败：${esc(e.message)}</div>`;
+  }
+}
+
+/* ── 启动 ── */
+// SSE 日志流常驻（参照 server 版 index.html：启动即 open，tab 切换不重连；
+// 断线由 EventSource 自动重连 + ?after=lastSeq 补增量，不丢行）。
+brLog.open();
+flLog.open();
+pollBridge();
+pollFlash();
+brTimer = setInterval(pollBridge, 2000);
+flTimer = setInterval(pollFlash, 2000);
+refreshSys();
+$('sysRefresh').onclick = refreshSys;
+// 离开页面时断 SSE
+window.addEventListener('beforeunload', () => { brLog.close(); flLog.close(); });
+</script>
+</body>
+</html>

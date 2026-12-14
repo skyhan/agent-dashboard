@@ -1,0 +1,52 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "io.github.skyhan.agent-dashboard",
+  "productName": "Agent Dashboard Collector",
+  "directories": {
+    "output": "release"
+  },
+  "files": [
+    "dist/main.cjs",
+    "dist/preload.cjs",
+    "dist/tray-preload.cjs",
+    "dist/pet-preload.cjs",
+    "dist/renderer/**/*",
+    "dist/public/**/*",
+    "dist/server-public/**/*",
+    "package.json",
+    {
+      "from": "node_modules",
+      "to": "node_modules",
+      "filter": [
+        "**/*",
+        "!**/.bin/**",
+        "!**/*.md",
+        "!**/*.markdown",
+        "!**/test/**",
+        "!**/tests/**",
+        "!**/*.d.ts"
+      ]
+    }
+  ],
+  "asarUnpack": [
+    "node_modules/@serialport/bindings-cpp/**",
+    "node_modules/serialport/**"
+  ],
+  "extraResources": [
+    { "from": "../scripts/report-event.sh", "to": "report-event.sh" },
+    { "from": "../collector/assets/pi-extension.ts", "to": "pi-extension.ts" }
+  ],
+  "mac": {
+    "icon": "build/icon.icns",
+    "category": "public.app-category.developer-tools",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "target": [
+      { "target": "dir" }
+    ],
+    "extendInfo": {
+      "LSUIElement": true,
+      "LSMinimumSystemVersion": "12.0.0"
+    }
+  }
+}

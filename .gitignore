@@ -1,0 +1,36 @@
+node_modules/
+.pio/
+.vscode/
+.DS_Store
+*.log
+
+# 中文字体：字形来自系统字体（macOS 默认用 Hiragino Sans GB），
+# 属商业授权字体，不随仓库分发。首次构建请自行生成：
+#     cd tools && npm install && ./build-font.sh
+# 想换成开源字体（如 Noto Sans SC）：TTC=/path/to/font.ttf ./tools/build-font.sh
+firmware/data/*.vlw
+
+# 编译产物（tsc --outDir dist，可随时重建）
+server/dist/
+
+# 原始上报落盘（PROBE=1）——含真实会话内容、session_id 与本机路径，绝不入库
+probe-output/
+
+# 本地环境与密钥
+.env
+.env.*
+*.pem
+*.key
+
+# 本机残留的临时/沙箱目录（测试与调试产物）
+.titles-test-*/
+.tokens-test-*/
+wb-sessions-*/
+desktop-lifecycle-*/
+desktop-clients-*/
+agent-dashboard-*/
+node-compile-cache/
+tsx-*/
+
+# PlatformIO 的 Python venv（本地工具链，约 60MB，可由 pip 重建）
+.pio-venv/

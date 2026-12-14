@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    /*
+     * rootDir = 仓库根（..）。server/src 导入 ../../shared/*.ts，
+     * 不设 rootDir 时 tsc 报 TS6059（shared 不在 rootDir 下）。
+     * 设为仓库根后，dist 自然按 server/ + shared/ 两棵子树输出：
+     *   dist/server/src/index.js、dist/shared/*.js
+     * systemd 部署指向 dist/server/src/index.js。
+     * （详见 docs/COLLECTOR-REFACTOR.md：shared 被两端共享，不能塞进 server/src。）
+     */
+    "rootDir": ".."
+  },
+  "include": ["src/**/*.ts", "../shared/**/*.ts"]
+}

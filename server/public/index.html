@@ -1,0 +1,1134 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Dashboard — 控制台</title>
+<style>
+  :root { --ink:#ddd; --dim:#888; --faint:#555; --line:#2a2a2a; }
+  * { box-sizing: border-box; }
+  body {
+    background:#0d0d0f; color:var(--ink); margin:0; padding:20px 24px 40px;
+    font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  h1 { font-size:15px; font-weight:600; margin:0 0 2px; }
+  .sub { color:var(--faint); font-size:12px; margin-bottom:18px; }
+  .sub code { color:#7aa6c2; }
+
+  .wrap { display:flex; gap:26px; align-items:flex-start; flex-wrap:wrap; }
+  .controls { width:212px; flex:0 0 212px; }
+
+  /* ---- 控制区 ---- */
+  .panel { min-width:0; }
+  .panel h2 {
+    font-size:11px; text-transform:uppercase; letter-spacing:.09em;
+    color:var(--dim); font-weight:600; margin:0 0 8px;
+  }
+  .panel + .panel { margin-top:20px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  button {
+    background:#1b1b1f; color:#ccc; border:1px solid #333; border-radius:4px;
+    padding:5px 9px; font:11px ui-monospace,Menlo,monospace; cursor:pointer;
+  }
+  button:hover { background:#26262c; border-color:#454550; }
+  button.on { background:#2d4a63; border-color:#4a7ba7; color:#fff; }
+  select, input[list] {
+    background:#1b1b1f; color:#ccc; border:1px solid #333; border-radius:4px;
+    padding:5px 7px; font:11px ui-monospace,Menlo,monospace;
+  }
+  input[list] { width:100%; }
+  label.fld { display:block; color:var(--faint); font-size:10px;
+    text-transform:uppercase; letter-spacing:.06em; margin:9px 0 3px; }
+  .hint { color:var(--faint); font-size:11px; line-height:1.6; margin-top:10px;
+    border-top:1px solid var(--line); padding-top:9px; }
+
+  /* ---- 屏幕外框 ---- */
+  figure { margin:0; }
+  figcaption {
+    color:var(--dim); font-size:11px; margin-bottom:7px;
+    display:flex; justify-content:space-between; align-items:baseline; gap:12px;
+  }
+  figcaption b { color:#aaa; font-weight:600; }
+  figcaption span { color:var(--faint); }
+  .bezel {
+    background:#000; padding:9px; border-radius:7px;
+    border:1px solid #333; display:inline-block; line-height:0;
+    box-shadow:0 3px 16px rgba(0,0,0,.6);
+  }
+  /* 整数倍放大，保持像素锐利——不用 CSS 平滑缩放糊弄 */
+  canvas { display:block; image-rendering:pixelated; }
+
+  /* ============================================================
+   * 控制台外壳（tab 导航 + 各功能页）
+   *
+   * ★ 与模拟器样式的关系：完全叠加，不修改上面任何一条规则。
+   *   模拟器是 UI 的唯一权威（见 docs/DEVELOPMENT.md），它的
+   *   渲染与布局必须与改造前逐像素一致，否则「照着模拟器复刻固件」
+   *   这个前提就废了。所以新样式一律用新类名，不碰 .wrap/.panel 等。
+   * ============================================================ */
+
+  .tabs {
+    display:flex; gap:2px; border-bottom:1px solid var(--line);
+    margin:0 0 18px; flex-wrap:wrap;
+  }
+  .tabs button {
+    background:none; border:none; border-bottom:2px solid transparent;
+    border-radius:0; color:var(--dim); padding:8px 14px; font-size:12px;
+    margin-bottom:-1px;
+  }
+  .tabs button:hover { background:#17171b; color:#bbb; }
+  .tabs button.on { color:#fff; border-bottom-color:#4a7ba7; background:none; }
+  .tabs .dot {
+    display:inline-block; width:6px; height:6px; border-radius:50%;
+    background:#444; margin-left:6px; vertical-align:middle;
+  }
+  .tabs .dot.live { background:#3fb950; }
+  .tabs .dot.busy { background:#d29922; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+
+  .tabpane { display:none; }
+  .tabpane.on { display:block; }
+
+  /* ---- 通用卡片 ---- */
+  .card {
+    border:1px solid var(--line); border-radius:6px; padding:14px 16px;
+    margin-bottom:14px; background:#121215;
+  }
+  .card h3 {
+    font-size:12px; margin:0 0 10px; color:#bbb; font-weight:600;
+    text-transform:uppercase; letter-spacing:.07em;
+  }
+  .card p { margin:0 0 10px; color:var(--dim); font-size:12px; line-height:1.65; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+
+  /* ---- 状态徽章 ---- */
+  .badge {
+    display:inline-block; padding:2px 8px; border-radius:3px; font-size:11px;
+    border:1px solid #333; background:#1b1b1f; color:#bbb;
+  }
+  .badge.ok   { background:#12301b; border-color:#2c6b3f; color:#5fd67e; }
+  .badge.warn { background:#332a12; border-color:#7a6220; color:#e3b341; }
+  .badge.err  { background:#3a1618; border-color:#8b3438; color:#f28b8b; }
+  .badge.idle { background:#1b1b1f; border-color:#3a3a42; color:#888; }
+
+  /* ---- 日志窗 ---- */
+  .log {
+    background:#08080a; border:1px solid var(--line); border-radius:5px;
+    padding:10px 12px; height:340px; overflow-y:auto; font-size:11.5px;
+    line-height:1.55; white-space:pre-wrap; word-break:break-all;
+  }
+  .log .l-system { color:#6fa8dc; }
+  .log .l-stderr { color:#d98a8a; }
+  .log .l-stdout { color:#9a9a9a; }
+  .log .t { color:#454550; margin-right:8px; }
+  .log:empty::after { content:'（暂无输出）'; color:var(--faint); }
+
+  /* ---- 表格 ---- */
+  table.t { width:100%; border-collapse:collapse; font-size:11.5px; }
+  table.t th {
+    text-align:left; color:var(--dim); font-weight:600; padding:6px 8px;
+    border-bottom:1px solid var(--line); white-space:nowrap;
+    text-transform:uppercase; font-size:10px; letter-spacing:.06em;
+  }
+  table.t td {
+    padding:6px 8px; border-bottom:1px solid #1a1a1e; color:#bbb;
+    vertical-align:top;
+  }
+  table.t tr:hover td { background:#17171b; }
+  .mono-dim { color:var(--faint); }
+  .truncate { max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ---- 键值列表 ---- */
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:5px 14px; font-size:11.5px; }
+  .kv dt { color:var(--faint); white-space:nowrap; }
+  .kv dd { margin:0; color:#bbb; word-break:break-all; }
+
+  .danger {
+    background:#2b1416; border-color:#7a2c30; color:#f0a0a0;
+  }
+  .danger:hover { background:#3a1a1d; border-color:#a13a40; }
+
+  .notice {
+    border-left:2px solid #7a6220; background:#231d10; padding:9px 12px;
+    color:#c9a94a; font-size:11.5px; line-height:1.6; margin-bottom:12px;
+    border-radius:0 4px 4px 0;
+  }
+  .notice.err { border-left-color:#8b3438; background:#2a1416; color:#f0a0a0; }
+
+  /* Tray viewport: keep the authoritative 480 × 320 canvas unchanged. */
+  html.tray-mode body { padding:12px; }
+  html.tray-mode body > h1,
+  html.tray-mode body > .sub,
+  html.tray-mode #tabs,
+  html.tray-mode #pane-sim > .sub,
+  html.tray-mode .controls,
+  html.tray-mode figcaption,
+  html.tray-mode .tabpane:not(#pane-sim) { display:none; }
+  html.tray-mode #pane-sim { display:block; }
+  html.tray-mode .wrap { display:block; }
+  html.tray-mode .bezel { display:block; width:fit-content; padding:0; border:0; border-radius:0; box-shadow:none; }
+</style>
+</head>
+<body>
+
+<h1>Agent Dashboard — 控制台</h1>
+<div class="sub">
+  数据源 <code id="src"></code>
+  <span id="remoteWarn" style="display:none;color:#c9a94a">
+    · ⚠️ 非本机访问，控制类功能不可用
+  </span>
+</div>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="sim" class="on">屏幕模拟器</button>
+  <button data-tab="agents">Agent 数据</button>
+  <button data-tab="server">服务端</button>
+</nav>
+
+<!-- ═══════════════════ TAB 1：屏幕模拟器（原有内容，未改动） ═══════════════════ -->
+<section class="tabpane on" id="pane-sim">
+
+<div class="sub" style="margin-bottom:14px">
+  等比渲染 <b>ESP32-035</b> 屏幕（3.5"，横屏 480×320）。固件阶段照此布局复刻。
+  <br><span style="color:#555">⚠️ 默认 1× 已是像素 1:1，但看起来仍比实机大约 1.5 倍：实机 165 PPI（480px 只有 74mm 宽），
+  Mac 屏约 110 PPI。这是物理像素密度差异，不是布局不一致；2× 仅用于看细节。</span>
+</div>
+
+<div class="wrap">
+
+  <!-- ================= 控制面板 ================= -->
+  <div class="controls">
+    <div class="panel">
+      <h2>预览</h2>
+      <div class="row">
+        <button id="z1" class="on">1×</button>
+        <button id="z2">2×</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>提示音</h2>
+      <div class="row">
+        <button id="beep">🔕 关闭</button>
+        <button id="beepTest" title="试听">试听</button>
+      </div>
+      <div class="hint" style="border-top:none;padding-top:4px;margin-top:4px;">
+        会话从 BUSY 变为 IDLE / WAITING / ERROR 时「滴」一声。默认关闭。
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>造状态 (debug/emit)</h2>
+      <label class="fld" for="agent">Agent（选择或输入新 ID）</label>
+      <input id="agent" list="agentOptions" value="claude" placeholder="Agent ID" autocomplete="off">
+      <datalist id="agentOptions"></datalist>
+
+      <label class="fld">Session / 项目</label>
+      <div class="row">
+        <select id="sess">
+          <option value="s1">s1</option>
+          <option value="s2">s2</option>
+          <option value="s3">s3</option>
+        </select>
+        <select id="proj">
+          <option value="/Users/me/agent-dashboard">agent-dashboard</option>
+          <option value="/Users/me/checkout-webapp">checkout-webapp</option>
+          <option value="/Users/me/a-very-long-project-name-here">超长项目名(截断测试)</option>
+        </select>
+      </div>
+
+      <label class="fld">State</label>
+      <div class="row">
+        <button data-st="BUSY">BUSY</button>
+        <button data-st="WAITING">WAITING</button>
+        <button data-st="ERROR">ERROR</button>
+        <button data-st="IDLE">IDLE</button>
+        <button data-st="OFFLINE">OFFLINE</button>
+      </div>
+
+      <label class="fld">场景</label>
+      <div class="row">
+        <button id="demo">全状态样例</button>
+        <button id="multi">多会话 ×3</button>
+        <button id="reset">清空</button>
+      </div>
+
+      <div class="hint" id="conn">连接中…</div>
+    </div>
+  </div>
+
+  <!-- ================= 屏幕 ================= -->
+  <figure>
+    <figcaption><b>480 × 320</b><span>ESP32-035 · 3.5" 横屏</span></figcaption>
+    <div class="bezel"><canvas id="c320" width="480" height="320"></canvas></div>
+  </figure>
+
+</div>
+
+</section>
+
+<!-- ═══════════════════ TAB 2：Agent 数据 ═══════════════════ -->
+<section class="tabpane" id="pane-agents">
+  <div class="card">
+    <h3>Agent 聚合状态</h3>
+    <div id="agAgg" class="row"></div>
+  </div>
+
+  <div class="card">
+    <h3>会话明细 <span class="mono-dim" id="agCount"></span></h3>
+    <p>与屏幕显示的是同一份数据（<code>/api/snapshot</code>），实时随 SSE 更新。</p>
+    <table class="t">
+      <thead><tr>
+        <th>Agent</th><th>状态</th><th>标题</th><th>项目</th>
+        <th>持续</th><th>Session</th>
+      </tr></thead>
+      <tbody id="agRows"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>原始上报流 <span class="mono-dim" id="agRawStats"></span></h3>
+    <p>
+      store 只保留「结论」，这里记录「过程」。当屏幕状态不符预期时看这里 ——
+      能立刻区分是 <b>agent 压根没上报</b>（这里没有记录）还是
+      <b>上报了但适配器没解析出来</b>（parsed 为否）。这两种情况排查方向完全相反。
+    </p>
+    <div class="row" style="margin-bottom:10px">
+      <button id="agRefresh">刷新</button>
+      <label style="color:var(--faint);font-size:11px;align-self:center">
+        <input type="checkbox" id="agAuto" checked> 每 2 秒自动刷新
+      </label>
+    </div>
+    <table class="t">
+      <thead><tr>
+        <th>时间</th><th>Agent</th><th>解析</th><th>状态</th><th>Payload 预览</th>
+      </tr></thead>
+      <tbody id="agRaw"></tbody>
+    </table>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3>全部 Agent 会话汇聚</h3>
+      <p>按 Agent 动态统计中心当前全部会话（collector 回填、插件与 hook 上报），不在中心重扫本机文件。</p>
+      <div id="diagBackfill"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════ TAB 3：服务端 ═══════════════════ -->
+<section class="tabpane" id="pane-server">
+  <div class="row" style="margin-bottom:12px">
+    <button id="svRefresh">刷新</button>
+  </div>
+
+  <!-- Collector 心跳状态：验证心跳机制是否生效。独占一行，不进 grid2。 -->
+  <div class="card" id="svCollectors"><h3>Collector 心跳</h3><div class="mono-dim">加载中…</div></div>
+
+  <div class="grid2" id="svGrid"></div>
+</section>
+
+<script src="./session-view.js"></script>
+<script>
+'use strict';
+
+const TRAY_MODE = new URLSearchParams(location.search).get('tray') === '1';
+document.documentElement.classList.toggle('tray-mode', TRAY_MODE);
+
+const { COLOR, BG, FG, FG_DIM, FG_PROJ, RULE, RULE_DIM, STALE_FG, CELLS,
+  clip, dur, hhmm, drawCell, layout, hitTest } = globalThis.AgentSessionView;
+var drawAgentIcon = AgentSessionView.drawAgentIcon;
+const sessionRenderer = AgentSessionView.createRenderer(document.getElementById('c320'));
+const hits = sessionRenderer.hits;
+function draw(_canvas, model) { sessionRenderer.draw(model); }
+
+/* ============================================================
+ * 数据层
+ * ============================================================ */
+
+/**
+ * 按会话维度组织数据（不再是每 agent 一行）。
+ *
+ * sinceAt 按「agent:sessionId」键存每个会话状态进入时刻的本地时间戳。
+ * 原因同前：SSE 只在状态变化时推送，sinceSec 是快照那一刻算好的，
+ * 直接显示会在两次事件之间冻结。换算成绝对起点后本地每秒自增。
+ */
+let sessions   = [];
+let agents     = [];
+let lastRxAt   = 0;
+let connected  = false;
+let sinceAt    = Object.create(null);
+
+function skey(s) { return s.agent + ':' + s.sessionId; }
+
+/** 展示名由中心提供；缺失时直接用 ID，不把内置产品表当注册表。 */
+function displayLabel(id, label) {
+  return typeof label === 'string' && label.trim() ? label : id;
+}
+
+/** 合并聚合快照与实际会话，兼容只带 sessions 的快照。 */
+function collectAgents(summaries, list) {
+  const views = new Map();
+  const groups = new Map();
+  for (const a of Array.isArray(summaries) ? summaries : []) {
+    views.set(a.id, { ...a, label: displayLabel(a.id, a.label) });
+  }
+  for (const s of list) {
+    if (!groups.has(s.agent)) groups.set(s.agent, { label: s.label, total: 0, states: new Set() });
+    const group = groups.get(s.agent);
+    if (s.label) group.label = s.label;
+    group.total++;
+    group.states.add(s.state);
+  }
+  for (const [id, group] of groups) {
+    const summary = views.get(id);
+    views.set(id, {
+      ...summary,
+      id,
+      label: displayLabel(id, summary && summary.label !== id ? summary.label : group.label),
+      state: summary?.state || ['WAITING', 'ERROR', 'BUSY', 'IDLE', 'OFFLINE'].find(st => group.states.has(st)) || 'OFFLINE',
+      // 会话表包含 IDLE；卡片总数与表格一致，不把活跃 sessionCount 当总数。
+      sessionCount: group.total,
+    });
+  }
+  return [...views.values()];
+}
+
+function updateAgentOptions() {
+  const options = agents.map(a => {
+    const option = document.createElement('option');
+    option.value = a.id;
+    option.label = a.label;
+    option.textContent = a.label;
+    return option;
+  });
+  // 仅替换候选项，不改 input.value：选择和正在输入的新 ID 都应保留。
+  document.getElementById('agentOptions').replaceChildren(...options);
+}
+
+/** snapshot 与 SSE 共用入口，Agent 新增或仅改名也能立即更新。 */
+function ingestSnapshot(data) {
+  if (!data || (!Array.isArray(data.sessions) && !Array.isArray(data.agents))) return false;
+  ingestSessions(data.sessions);
+  agents = collectAgents(data.agents, sessions);
+  updateAgentOptions();
+  try { window.__sim?.onUpdate?.(sessions, agents); } catch { /* 控制台不影响模拟器 */ }
+  return true;
+}
+
+function ingestSessions(list) {
+  const now = Date.now();
+  const next = Array.isArray(list) ? list : [];
+  next.forEach((s) => {
+    const k = skey(s);
+    const prev = sessions.find((p) => skey(p) === k);
+    // 状态变了，或首次见到 → 用服务端 sinceSec 重新锚定起点
+    if (!prev || prev.state !== s.state || sinceAt[k] === undefined) {
+      sinceAt[k] = now - (s.sinceSec || 0) * 1000;
+    }
+  });
+  // 提示音判定必须在覆盖 sessions【之前】做——它要的正是这一次的新旧对比。
+  // 顺序写反的话 prev 与 next 是同一份，永远检测不到跃迁。
+  const shouldBeep = detectDone(sessions, next);
+  sessions = next;
+  lastRxAt = now;
+  if (shouldBeep) beep();
+}
+
+/** 计算新鲜度。区分"没连上"与"连着但久无数据"。 */
+function freshness() {
+  if (!lastRxAt) {
+    return { ok:false, label:'no data', text: connected ? 'waiting…' : 'disconnected' };
+  }
+  const age = Math.floor((Date.now() - lastRxAt) / 1000);
+  if (!connected) return { ok:false, label:'offline', text:`last ${dur(age) || '0s'} ago` };
+  // SSE 只在变化时推送，静默是正常的；仅在明显过久时才示警
+  if (age > 90)   return { ok:false, label:'stale',   text:`updated ${dur(age)} ago` };
+  /* ok 态带上通道名，与固件底栏一致（固件会显示 usb / wifi）。
+   * 模拟器跑在浏览器里，只可能经由 HTTP/SSE 拿数据，所以恒为 wifi ——
+   * 串口是板子独有的第二条通道，网页这边不存在对应物。 */
+  return { ok:true, label:'ok · wifi', text: age <= 1 ? 'updated just now' : `updated ${dur(age)} ago` };
+}
+
+/**
+ * 当前页码（0 基）。
+ *
+ * ⚠️ 必须每帧夹一次范围，不能只在翻页时校验：会话会随时被 TTL 清除，
+ * 停在第 3 页时若会话数掉到只剩一页，不夹就会渲染出空白屏
+ * （slice 越界返回空数组，看起来像"坏了"）。
+ */
+let page = 0;
+
+function render() {
+  const now = Date.now();
+  const live = sessions.map((s) => ({
+    ...s,
+    sinceSec: sinceAt[skey(s)] !== undefined
+      ? Math.max(0, Math.floor((now - sinceAt[skey(s)]) / 1000))
+      : s.sinceSec,
+  }));
+
+  const pages = Math.max(1, Math.ceil(live.length / CELLS));
+  if (page > pages - 1) page = pages - 1;
+  if (page < 0) page = 0;
+
+  draw(document.getElementById('c320'), {
+    sessions: live,
+    page,
+    pages,
+    fresh: freshness(),
+  });
+}
+
+/** 翻页。dir=+1 下一页 / -1 上一页；到头不循环。 */
+function flipPage(dir) {
+  const pages = Math.max(1, Math.ceil(sessions.length / CELLS));
+  const next = Math.min(pages - 1, Math.max(0, page + dir));
+  if (next === page) return;
+  page = next;
+  render();
+}
+
+/* ---------- 访问令牌 ----------
+ *
+ * 服务端设了 AUTH_TOKEN 时，所有接口都要带凭据。
+ *
+ * ★ 为什么用 URL 里的 ?token= 而不是请求头：
+ *   EventSource（SSE）【不支持自定义请求头】，这是浏览器 API 的硬限制。
+ *   而本页的实时更新完全靠 SSE，所以必须有一条能走 query 的路。
+ *   服务端因此同时支持 header 与 query 两种写法（见 auth.ts）。
+ *
+ * 令牌从当前页面地址里取：打开
+ *   http://127.0.0.1:8787/?token=xxx
+ * 就能用，不需要在页面里再填一次。
+ */
+const AUTH_TOKEN = new URLSearchParams(location.search).get('token') || '';
+
+/** 给路径拼上令牌（如果有）。无令牌时原样返回。 */
+function withToken(path) {
+  if (!AUTH_TOKEN) return path;
+  return path + (path.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(AUTH_TOKEN);
+}
+
+/* ---------- SSE ---------- */
+let es;
+function connect() {
+  es = new EventSource(withToken('/stream'));
+  es.onopen = () => { connected = true; setConn(); };
+  es.onmessage = (e) => {
+    try {
+      const d = JSON.parse(e.data);
+      // sessions 驱动屏幕，agents 驱动动态选项与聚合视图，不互相冒充。
+      if (ingestSnapshot(d)) {
+        connected = true; setConn(); render();
+      }
+    } catch { /* 畸形帧直接丢弃，不影响已有画面 */ }
+  };
+  // EventSource 自带重连；这里只负责把断开状态显示到屏幕上
+  es.onerror = () => { connected = false; setConn(); render(); };
+}
+
+function setConn() {
+  const el = document.getElementById('conn');
+  el.textContent = connected
+    ? 'SSE 已连接 · 状态变化实时推送'
+    : 'SSE 断开 · 浏览器自动重连中（屏幕已标记 offline）';
+  el.style.color = connected ? '#4f7a4f' : STALE_FG;
+}
+
+/* ============================================================
+ * 提示音 —— 会话从 BUSY 变为 IDLE / WAITING / ERROR 时「滴」一声
+ * ------------------------------------------------------------
+ * 场景：你切走去干别的事，agent 跑完了（IDLE）、卡住等你回答（WAITING），
+ * 或者出错停下了（ERROR），光看屏幕要一直盯着，声音才是真正的「后台提醒」。
+ *
+ * 三个刻意的设计决定：
+ *
+ * 1. 【默认关闭】。声音是打扰型交互，不能替用户做主。开关状态存
+ *    localStorage，刷新后保持。
+ *
+ * 2. 【只从 BUSY 出发这一个方向响】。三个目标态的共同点是「BUSY 结束了、
+ *    这条会话不再自己往前走」——无论是干完了、要问你、还是崩了，
+ *    都值得把你叫回来。反向（IDLE→BUSY，也就是你自己刚发了条消息）不响——
+ *    那是你主动触发的，你知道。IDLE→WAITING / IDLE→ERROR 同样不响：
+ *    会话本来就没在跑，谈不上"停下来了"。
+ *
+ * 3. 【用 WebAudio 合成，不加载音频文件】。这一页是单文件无依赖的，
+ *    塞个 base64 wav 进来既臃肿又难改。一个 880Hz 正弦波 + 指数衰减
+ *    包络就是最典型的「滴」，代码比音频文件还短。
+ *
+ * ⚠️ 浏览器自动播放策略：AudioContext 在用户手势之前创建会处于
+ * suspended 状态，直接 start() 不出声且不报错（最难查的那类 bug）。
+ * 因此：① 首次真正需要播放时才创建 ② 每次播放前尝试 resume()
+ * ③ 开关按钮本身就是用户手势，打开时顺手解锁一次。
+ * ============================================================ */
+
+const BEEP_KEY = 'agentDashboard.beep';
+
+/** 默认关闭 —— 只有显式存过 '1' 才算开 */
+let beepOn = false;
+try { beepOn = !TRAY_MODE && localStorage.getItem(BEEP_KEY) === '1'; } catch { /* 隐私模式下 localStorage 会抛 */ }
+
+let audioCtx = null;
+
+/** 懒创建 AudioContext。必须在用户手势的调用栈里首次调用才不会被挂起。 */
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;          // 老浏览器：静默降级，不报错
+    try { audioCtx = new AC(); } catch { return null; }
+  }
+  // 标签页切后台再回来时 ctx 可能被浏览器挂起，每次播放前都试一次
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+/**
+ * 播一声「滴」。
+ *
+ * 参数是调过的，不是随手填的：
+ *  - 880Hz（A5）：足够穿透环境噪音，又不到刺耳的程度。
+ *  - 120ms：短促。长了就变成「哔——」，重复听会烦。
+ *  - 指数衰减到 0.0001 而不是线性到 0：线性归零会在末尾产生一个
+ *    突变台阶，听感上是「咔」的爆音。指数衰减才是干净的收尾。
+ *  - 起音也留了 8ms 爬升，同理避免起始爆音。
+ */
+function beep() {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const t0 = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(880, t0);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(0.22, t0 + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.12);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + 0.14);
+  // 一次性节点，播完即弃，避免长时间运行后堆积
+  osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch {} };
+}
+
+function setBeepUI() {
+  const b = document.getElementById('beep');
+  b.textContent = beepOn ? '🔔 开启' : '🔕 关闭';
+  b.classList.toggle('on', beepOn);
+}
+
+document.getElementById('beep').onclick = () => {
+  beepOn = !beepOn;
+  try { localStorage.setItem(BEEP_KEY, beepOn ? '1' : '0'); } catch {}
+  setBeepUI();
+  // 借这次点击（用户手势）解锁音频并给一声确认——
+  // 否则用户打开开关后要等到第一次真实跃迁才知道能不能响。
+  if (beepOn) beep();
+};
+
+// 试听不受开关影响：用户想先听听是什么声音再决定开不开
+document.getElementById('beepTest').onclick = () => beep();
+
+setBeepUI();
+
+/**
+ * 状态跃迁检测。
+ *
+ * ⚠️ 这里必须用【上一帧的 sessions】做对比，而不是任何服务端字段——
+ * /api/snapshot 与 SSE 都只给当前状态，没有"前一个状态是什么"。
+ *
+ * ⚠️ 另一个坑：本页同时有 SSE 推送和 5s 兜底轮询两条数据通路，
+ * 同一次跃迁会被两边都看到。因为对比基准是「上一次 ingest 后的 sessions」
+ * 而不是固定快照，第二条通路进来时 prev 已经是新状态了，自然不会重复响。
+ *
+ * 首次加载（prevMap 为空）一律不响：页面刚打开时满屏历史会话，
+ * 那些不是"刚刚完成"，响一片才是灾难。
+ */
+const BEEP_FROM = 'BUSY';
+/**
+ * ⚠️ ERROR 在这里响，与服务端「单次工具失败不判为 ERROR」并不矛盾，
+ * 别当成回退改掉：
+ *   那条约束管的是【判定入口】——什么信号够格被判成 ERROR（单次
+ *   PostToolUseFailure 不算，那多半是 agent 正常探索）；
+ *   这里管的是【判定之后要不要出声】。
+ * 既然一个状态够格显示成屏幕上最醒目的红色，它就够格响一声——
+ * 否则等于承认那个红灯是噪音。
+ */
+const BEEP_TO   = new Set(['IDLE', 'WAITING', 'ERROR']);
+
+function detectDone(prevList, nextList) {
+  if (!beepOn) return false;
+  if (!prevList.length) return false;    // 首次加载不响
+  const prevMap = new Map(prevList.map((s) => [skey(s), s.state]));
+  for (const s of nextList) {
+    const was = prevMap.get(skey(s));
+    if (was === BEEP_FROM && BEEP_TO.has(s.state)) return true;
+  }
+  return false;
+}
+
+/* ---------- debug 控制 ---------- */
+async function emit(body) {
+  try {
+    await fetch(withToken('/debug/emit'), {
+      method:'POST',
+      headers:{ 'content-type':'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch { /* 服务端没起也不该让页面报错 */ }
+}
+
+document.querySelectorAll('[data-st]').forEach(b => {
+  b.onclick = () => emit({
+    agent:   document.getElementById('agent').value,
+    state:   b.dataset.st,
+    sessionId: document.getElementById('sess').value,
+    cwd:     document.getElementById('proj').value,
+    // BUSY 带 detail（工具名）才有意义——这是 session 维度最大的信息增量
+    detail:  b.dataset.st === 'BUSY' ? 'Bash'
+           : b.dataset.st === 'ERROR' ? 'exit 1'
+           : undefined,
+  });
+});
+
+document.getElementById('demo').onclick = async () => {
+  // 多会话填满 2×3 网格并跨页，覆盖多种状态 + 多 agent + detail
+  await fetch(withToken('/debug/reset'), { method:'POST' }).catch(()=>{});
+  const seeds = [
+    {agent:'codex',  state:'ERROR',   sessionId:'s1', cwd:'/Users/me/api-gateway',     detail:'grep: exit 1'},
+    {agent:'claude', state:'WAITING', sessionId:'s2', cwd:'/Users/me/checkout-webapp'},
+    {agent:'claude', state:'BUSY',    sessionId:'s1', cwd:'/Users/me/agent-dashboard', detail:'Bash'},
+    {agent:'workbuddy', state:'BUSY', sessionId:'s2', cwd:'/Users/me/agent-dashboard', detail:'Edit'},
+    {agent:'codex',  state:'BUSY',    sessionId:'s2', cwd:'/Users/me/web-ui',           detail:'Read'},
+    {agent:'claude', state:'IDLE',    sessionId:'s3', cwd:'/Users/me/legacy-refactor'},
+    {agent:'workbuddy', state:'WAITING', sessionId:'s3', cwd:'/Users/me/docs-site'},
+    {agent:'pi',     state:'BUSY',    sessionId:'s1', cwd:'/Users/me/agent-dashboard', detail:'bash'},
+    {agent:'workbuddy', state:'BUSY', sessionId:'s1', cwd:'/Users/me/agent-dashboard', detail:'Bash'},
+  ];
+  for (const s of seeds) await emit(s);
+};
+
+document.getElementById('multi').onclick = async () => {
+  await fetch(withToken('/debug/reset'), { method:'POST' }).catch(()=>{});
+  for (const s of ['s1','s2','s3']) {
+    await emit({ agent:'claude', state:'BUSY', sessionId:s, cwd:'/Users/me/agent-dashboard', detail:'Bash' });
+  }
+};
+
+document.getElementById('reset').onclick = async () => {
+  await fetch(withToken('/debug/reset'), { method:'POST' }).catch(()=>{});
+  sinceAt = Object.create(null);
+};
+
+/* ---------- 缩放 / 布局 ---------- */
+function setZoom(z) {
+  const c = document.getElementById('c320');
+  c.style.width  = (c.width  * z) + 'px';
+  c.style.height = (c.height * z) + 'px';
+  ['z1','z2'].forEach((id,i) =>
+    document.getElementById(id).classList.toggle('on', i + 1 === z));
+}
+document.getElementById('z1').onclick = () => setZoom(1);
+document.getElementById('z2').onclick = () => setZoom(2);
+
+/* ---------- 翻页交互 ---------- */
+/**
+ * 把鼠标/触摸事件坐标换算回【画布内部坐标】。
+ *
+ * 必须除以缩放比：画布内部是 480×320，但 CSS 上可能被放大到 2×，
+ * 直接用 clientX 比对命中盒会在非 1× 时全部点偏。
+ * 用 rect.width 而不是读 style，能同时兼容页面缩放与高 DPI。
+ */
+function toCanvasXY(canvas, clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (clientX - rect.left) * (canvas.width  / rect.width),
+    y: (clientY - rect.top)  * (canvas.height / rect.height),
+  };
+}
+
+function onTap(clientX, clientY) {
+  const c = document.getElementById('c320');
+  const { x, y } = toCanvasXY(c, clientX, clientY);
+  if (hitTest(hits.pagePrev, x, y)) { flipPage(-1); return; }
+  if (hitTest(hits.pageNext, x, y)) { flipPage(+1); return; }
+}
+
+(() => {
+  const c = document.getElementById('c320');
+  c.addEventListener('click', (e) => onTap(e.clientX, e.clientY));
+  // 触摸设备：用 touchend 而非 touchstart，避免滑动时误触发翻页
+  c.addEventListener('touchend', (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (t) onTap(t.clientX, t.clientY);
+  }, { passive: true });
+  // 键盘左右键——调试时比点小箭头方便
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft')  flipPage(-1);
+    if (e.key === 'ArrowRight') flipPage(+1);
+  });
+})();
+
+/* ---------- 启动 ---------- */
+document.getElementById('src').textContent = location.origin;
+setZoom(1);   // 默认 1×，即画布真实像素尺寸（最接近实机物理尺寸）
+render();
+
+function pullSnapshot() {
+  return fetch(withToken('/api/snapshot'))
+    .then(r => r.json())
+    .then(d => { ingestSnapshot(d); render(); })
+    .catch(() => render());
+}
+
+pullSnapshot();
+connect();
+
+setInterval(render, 1000);   // 驱动时钟、持续时长与新鲜度
+
+/**
+ * 低频兜底轮询。
+ *
+ * SSE 只在【状态变化】时推送，但有些字段会在状态不变的情况下变化——
+ * 典型是会话标题：新会话刚建立时 transcript 还没写入 user 消息，
+ * 解析不出标题，屏幕先显示项目名；等你打完字标题才可用，
+ * 而这期间状态可能一直是 BUSY，没有任何 change 事件，屏幕就一直不刷新。
+ *
+ * 5s 一次足够——标题这类信息不需要秒级实时，真正要紧的状态变化仍走 SSE。
+ */
+setInterval(() => { if (connected) pullSnapshot(); }, 5000);
+
+/* ============================================================
+ * 暴露给控制台脚本的最小接口。
+ *
+ * ★ 为什么是「共享现有连接」而不是让控制台自己再连一路 SSE：
+ *   /stream 每次连接都会在服务端注册一个 change 监听器并立即推一次
+ *   全量快照（含标题解析，要读 transcript 文件）。开两路等于把这份
+ *   开销翻倍，且两路的数据可能有毫秒级差异 —— 屏幕和表格显示不一致时
+ *   会让人怀疑是状态机的 bug，实际只是两个连接的时序差。
+ *   共享一份数据源，两边永远一致。
+ * ============================================================ */
+// ingestSnapshot 在两份数据更新后通知订阅者；仅改 label 的帧也不会遗漏。
+window.__sim = {
+  getSessions: () => sessions,
+  getAgents: () => agents,
+  onUpdate: null,
+};
+</script>
+
+<script>
+'use strict';
+/* ============================================================
+ * 控制台脚本（tab 2~5）
+ *
+ * 不改写模拟器的函数；通过 window.__sim 共享快照与更新通知，
+ * displayLabel / collectAgents 共用纯数据转换，屏幕绘制与布局保持不变。
+ * 模拟器是 UI 的唯一权威（docs/DEVELOPMENT.md）。
+ * ============================================================ */
+
+const $ = (id) => document.getElementById(id);
+const AUTH = new URLSearchParams(location.search).get('token') || '';
+const tk = (p) => AUTH ? p + (p.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(AUTH) : p;
+
+/** HTML 转义。会话标题是用户的 prompt 原文，直接塞进 innerHTML 会 XSS。 */
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function fmtDur(sec) {
+  if (sec == null) return '—';
+  if (sec < 60) return sec + 's';
+  if (sec < 3600) return Math.floor(sec / 60) + 'm' + (sec % 60) + 's';
+  return Math.floor(sec / 3600) + 'h' + Math.floor((sec % 3600) / 60) + 'm';
+}
+
+async function api(path, opts) {
+  const r = await fetch(tk(path), opts);
+  let body = null;
+  try { body = await r.json(); } catch {}
+  if (!r.ok) {
+    const err = new Error(body?.error || body?.detail || `HTTP ${r.status}`);
+    /*
+     * 把整个响应体挂到异常上。有些错误带额外字段（比如重启接口的
+     * buildOutput 里是 tsc 的完整诊断），只传 message 的话这些信息
+     * 就丢了 —— 而它们恰恰是用户真正需要看到的东西。
+     */
+    if (body?.buildOutput) err.buildOutput = body.buildOutput;
+    err.body = body;
+    throw err;
+  }
+  return body;
+}
+
+/* ─────────────────── Tab 切换 ─────────────────── */
+
+let activeTab = 'sim';
+const tabHooks = Object.create(null);   // tab 名 → { enter, leave }
+
+function switchTab(name) {
+  if (TRAY_MODE || activeTab === name) return;
+  tabHooks[activeTab]?.leave?.();
+  activeTab = name;
+
+  document.querySelectorAll('#tabs button').forEach((b) =>
+    b.classList.toggle('on', b.dataset.tab === name));
+  document.querySelectorAll('.tabpane').forEach((p) =>
+    p.classList.toggle('on', p.id === 'pane-' + name));
+
+  // 记进 URL hash，刷新后还在原来那一页（调试时反复刷新很常用）。
+  // 只动 hash，不碰 search —— token 在 query 里，动错了会把鉴权弄丢。
+  history.replaceState(null, '', location.pathname + location.search + '#' + name);
+  tabHooks[name]?.enter?.();
+}
+
+document.querySelectorAll('#tabs button').forEach((b) => {
+  b.onclick = () => switchTab(b.dataset.tab);
+});
+
+/* ─────────────────── 本机判定 ─────────────────── */
+
+/**
+ * 控制类接口只允许 localhost（见 server/src/control/guard.ts）。
+ * 非本机访问时显示顶部提示横幅，而不是让用户点了才拿到 403 ——
+ * 后者会让人以为是功能坏了。
+ */
+const IS_LOCAL = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
+if (!IS_LOCAL) {
+  $('remoteWarn').style.display = 'inline';
+}
+
+/* ─────────────────── Tab 2：Agent 数据 ─────────────────── */
+
+const STATE_CLS = Object.assign(Object.create(null), { BUSY:'ok', WAITING:'warn', ERROR:'err', IDLE:'idle', OFFLINE:'idle' });
+
+function agentLabel(id, label) {
+  return displayLabel(id, label || window.__sim.getAgents().find(a => a.id === id)?.label);
+}
+
+function renderSessions(list, summaries = window.__sim.getAgents()) {
+  $('agCount').textContent = `（${list.length}）`;
+  $('agRows').innerHTML = list.length
+    ? list.map((s) => `
+      <tr>
+        <td title="${esc(s.agent)}">${esc(agentLabel(s.agent, s.label))}${s.device ? `<span class="mono-dim" style="margin-left:5px" title="来源设备">${esc(s.device)}</span>` : ''}</td>
+        <td>
+          <span class="badge ${STATE_CLS[s.state] || 'idle'}">${esc(s.state)}</span>
+          ${s.detail ? `<span class="mono-dim" style="margin-left:5px">${esc(s.detail)}</span>` : ''}
+        </td>
+        <td class="truncate" title="${esc(s.title || '')}">${esc(s.title || '—')}</td>
+        <td class="mono-dim">${esc(s.project || '—')}</td>
+        <td>${fmtDur(s.sinceSec)}</td>
+        <td class="mono-dim truncate" title="${esc(s.sessionId)}">${esc(s.sessionId)}</td>
+      </tr>`).join('')
+    : '<tr><td colspan="6" class="mono-dim">暂无活跃会话</td></tr>';
+
+  // snapshot.agents 与 sessions 的并集：新插件、无会话 Agent 都可动态出现。
+  const views = collectAgents(summaries, list);
+  $('agAgg').innerHTML = views.map(a => {
+    const main = a.state || 'OFFLINE';
+    return `<div style="border:1px solid var(--line);border-radius:5px;padding:9px 12px;min-width:130px">
+      <div style="color:#bbb;margin-bottom:5px" title="${esc(a.id)}">${esc(a.label)}</div>
+      <span class="badge ${STATE_CLS[main] || 'idle'}">${esc(main)}</span>
+      <span class="mono-dim" style="margin-left:6px">${a.sessionCount ? esc(a.sessionCount) + ' 会话' : '无'}</span>
+    </div>`;
+  }).join('') || '<div class="mono-dim">暂无 Agent</div>';
+}
+
+async function refreshRaw() {
+  try {
+    const d = await api('/api/raw?limit=60');
+    const st = d.stats;
+    $('agRawStats').textContent =
+      `（共 ${st.total} 条，解析成功 ${st.parsed}，失败 ${st.failed}）`;
+    $('agRaw').innerHTML = d.events.length
+      ? d.events.map((e) => `
+        <tr>
+          <td class="mono-dim">${fmtTime(e.ts)}</td>
+          <td title="${esc(e.agent)}">${esc(agentLabel(e.agent, e.event?.agentLabel))}</td>
+          <td>${e.parsed
+            ? '<span class="badge ok">✓</span>'
+            : `<span class="badge err" title="${esc(e.reason || '')}">✗ ${esc(e.reason || '')}</span>`}</td>
+          <td>${e.event ? esc(e.event.state) + (e.event.rawEvent ? ` <span class="mono-dim">${esc(e.event.rawEvent)}</span>` : '') : '—'}</td>
+          <td class="truncate mono-dim" title="${esc(e.preview)}">${esc(e.preview)}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="5" class="mono-dim">暂无上报记录（agent 活动时会出现）</td></tr>';
+  } catch (e) {
+    $('agRaw').innerHTML = `<tr><td colspan="5" class="mono-dim">${esc(e.message)}</td></tr>`;
+  }
+}
+
+function diagSessionTable(list) {
+  if (!list.length) return '<div class="mono-dim">无</div>';
+  return `<table class="t"><thead><tr><th>Agent</th><th>项目</th><th>状态</th><th>持续</th></tr></thead><tbody>` +
+    list.slice(0, 12).map(s => `<tr>
+      <td title="${esc(s.agent)}">${esc(agentLabel(s.agent, s.label))}</td>
+      <td class="truncate">${esc(s.project || '—')}</td>
+      <td><span class="badge ${STATE_CLS[s.state] || 'idle'}">${esc(s.state)}</span></td>
+      <td class="mono-dim">${fmtDur(s.sinceSec)}</td></tr>`).join('') + '</tbody></table>' +
+    (list.length > 12 ? '<div class="mono-dim">仅展示前 12 个会话，完整列表见会话明细。</div>' : '');
+}
+
+async function refreshDiag() {
+  try {
+    const d = await api('/api/diag/backfill');
+    const labels = new Map(d.sessions.map(s => [s.agent, s.label]));
+    const counts = Object.entries(d.counts ?? d.byAgent ?? {}).map(([id, count]) =>
+      `<span title="${esc(id)}">${esc(agentLabel(id, labels.get(id)))} ${esc(count)}</span>`).join(' / ');
+    $('diagBackfill').innerHTML =
+      `<div class="mono-dim" style="margin-bottom:6px">已汇聚 ${esc(d.found)} 个会话${counts ? `（${counts}）` : ''}</div>` +
+      diagSessionTable(d.sessions);
+  } catch (e) { $('diagBackfill').innerHTML = `<div class="mono-dim">${esc(e.message)}</div>`; }
+}
+
+$('agRefresh').onclick = () => { refreshRaw(); refreshDiag(); };
+
+let agTimer = null;
+tabHooks.agents = {
+  enter() {
+    renderSessions(window.__sim.getSessions());
+    // 会话表跟着模拟器的 SSE 走，不额外建连接
+    window.__sim.onUpdate = renderSessions;
+    refreshRaw();
+    refreshDiag();
+    agTimer = setInterval(() => {
+      if ($('agAuto').checked) { refreshRaw(); refreshDiag(); }
+    }, 2000);
+  },
+  leave() {
+    window.__sim.onUpdate = null;
+    clearInterval(agTimer);
+  },
+};
+
+/* ─────────────────── Tab 3：服务端 ─────────────────── */
+
+function kv(obj) {
+  return '<dl class="kv">' + Object.entries(obj).map(([k, v]) =>
+    `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>';
+}
+
+function yn(b, yes, no) {
+  return b ? `<span class="badge ok">${esc(yes || '是')}</span>`
+           : `<span class="badge idle">${esc(no || '否')}</span>`;
+}
+
+async function refreshSys() {
+  try {
+    const d = await api('/api/sysinfo');
+    const c = d.config;
+
+    const cards = [];
+
+    cards.push(`<div class="card"><h3>进程</h3>${kv({
+      'PID': d.process.pid,
+      '已运行': fmtDur(d.process.uptimeSec),
+      'Node': esc(d.process.node),
+      '内存 RSS': d.process.memoryMB + ' MB',
+      '工作目录': esc(d.process.cwd),
+    })}</div>`);
+
+    cards.push(`<div class="card"><h3>监听与鉴权</h3>${kv({
+      '端口': c.port,
+      '绑定地址': esc(c.host),
+      '鉴权': c.authEnabled
+        ? `<span class="badge ok">已启用</span> <span class="mono-dim">（${c.authTokenLength} 位）</span>`
+        : '<span class="badge warn">未启用</span>',
+      '网卡地址': d.network.lan.length ? d.network.lan.map(esc).join('<br>') : '—',
+    })}<p style="margin-top:10px">${esc(d.network.hint)}</p></div>`);
+
+    cards.push(`<div class="card"><h3>采集与 TTL</h3>${kv({
+      '探针落盘': yn(c.probeEnabled, '开', '关'),
+      'BUSY→IDLE': c.ttl.busySec + 's',
+      'IDLE→清除': fmtDur(c.ttl.idleSec),
+      'ERROR→IDLE': c.ttl.errorSec + 's',
+      '扫描间隔': c.sweepIntervalMs + 'ms',
+      '上限': `${c.maxSessions} 会话 / ${c.maxAgents} agent`,
+    })}</div>`);
+
+    $('svGrid').innerHTML = cards.join('');
+  } catch (e) {
+    $('svGrid').innerHTML = `<div class="notice err">${esc(e.message)}</div>`;
+  }
+}
+
+$('svRefresh').onclick = () => { refreshSys(); refreshCollectors(); };
+
+/* ---- Collector 心跳状态 ----
+ *
+ * 与 refreshSys 并列、独立拉取 /api/collectors。
+ * 这条是验证心跳机制生效与否的主面板：有 collector 出现 = /heartbeat 通道通；
+ * 0 个 = 旧版 collector（只打 /health）或 collector 未启动。心跳活着但「最近事件」
+ * 很久没动 = collector 通着、那台机器没在跑 agent——这正是心跳补上此前
+ * 「在线但无活动」不可见盲区的价值所在。
+ */
+async function refreshCollectors() {
+  const box = $('svCollectors');
+  if (!box) return;
+  let d;
+  try {
+    d = await api('/api/collectors');
+  } catch (e) {
+    box.innerHTML = `<h3>Collector 心跳</h3><div class="notice err">${esc(e.message)}</div>`;
+    return;
+  }
+  const list = d.collectors || [];
+  const head = `<h3>Collector 心跳 <span class="mono-dim">${list.length} 个</span></h3>` +
+    `<p>每 5 秒一次 POST <code>/heartbeat</code>。「在线」=心跳正常；` +
+    `<b>stale</b>=超 15s 无心跳（疑似断连）。「最近事件」很久没动但在线 = ` +
+    `collector 通着、那台机器没在跑 agent。</p>`;
+
+  if (!list.length) {
+    box.innerHTML = head + `<div class="notice">
+      ⚠️ 当前没有 collector 心跳上报。确认 collector 已启动、centerUrl 指向本中心
+      （<code>${esc(location.origin)}</code>），且已用上 <code>/heartbeat</code> 新通道——
+      旧版 collector 只打 <code>/health</code>，不会在这里出现。</div>`;
+    return;
+  }
+
+  box.innerHTML = head + `<table class="t"><thead><tr>
+    <th>设备</th><th>状态</th><th>心跳年龄</th><th>Agent</th><th>会话</th><th>最近事件</th><th>端口</th>
+    </tr></thead><tbody>` + list.map((c) => {
+      const st = c.status === 'active'
+        ? '<span class="badge ok">在线</span>'
+        : '<span class="badge warn">stale</span>';
+      const agents = (c.agents || [])
+        .map((a) => a.present
+          ? esc(agentLabel(a.id, a.label))
+          : `<span class="mono-dim" title="未检测到">${esc(agentLabel(a.id, a.label))}✗</span>`)
+        .join('、') || '—';
+      const evt = c.lastEventAgeSec == null
+        ? '<span class="mono-dim">无事件</span>'
+        : `<span class="badge ${c.lastEventAgeSec > 300 ? 'idle' : 'ok'}">${fmtDur(c.lastEventAgeSec)} 前</span>`;
+      return `<tr>
+        <td><b>${esc(c.deviceId)}</b></td>
+        <td>${st}</td>
+        <td class="mono-dim">${fmtDur(c.ageSec)}</td>
+        <td>${agents}</td>
+        <td>${c.sessionCount}</td>
+        <td>${evt}</td>
+        <td class="mono-dim">${c.port ?? '—'}</td>
+      </tr>`;
+    }).join('') + '</tbody></table>';
+}
+
+let svTimer = null;
+tabHooks.server = {
+  enter() { refreshSys(); refreshCollectors(); svTimer = setInterval(() => { refreshSys(); refreshCollectors(); }, 5000); },
+  leave()  { clearInterval(svTimer); },
+};
+
+/* ─────────────────── 启动 ─────────────────── */
+
+// 支持用 #hash 直接打开某个 tab
+const initial = location.hash.replace('#', '').split('?')[0];
+if (initial && document.getElementById('pane-' + initial)) switchTab(initial);
+</script>
+</body>
+</html>

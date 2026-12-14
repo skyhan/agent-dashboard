@@ -1,0 +1,26 @@
+{
+  "extends": null,
+  "appId": "io.github.skyhan.agent-dashboard-viewer",
+  "productName": "Agent Dashboard Viewer",
+  "asar": true,
+  "npmRebuild": false,
+  "publish": null,
+  "files": [
+    "package.json", "main.cjs", "viewer-preload.cjs", "pet-preload.cjs",
+    "renderer/viewer.html", "renderer/viewer.css", "renderer/viewer.js",
+    "renderer/pet.html", "renderer/pet.css", "renderer/pet.js",
+    "renderer/session-view.js",
+    "!node_modules/**/*", "!**/*.map"
+  ],
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "signExecutable": false
+  },
+  "nsis": {
+    "oneClick": true,
+    "perMachine": false,
+    "runAfterFinish": true,
+    "deleteAppDataOnUninstall": false,
+    "artifactName": "Agent-Dashboard-Viewer-${version}-win-x64-Setup.exe"
+  }
+}

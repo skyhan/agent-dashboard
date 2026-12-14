@@ -1,0 +1,37 @@
+{
+  "name": "agent-dashboard-app",
+  "version": "0.1.31",
+  "private": true,
+  "type": "module",
+  "description": "macOS menu bar app that hosts the collector and provides a config UI.",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:pet": "node --test src/main/pet-*.test.mjs",
+    "build": "node esbuild.config.mjs",
+    "build:viewer": "node esbuild.config.mjs --viewer",
+    "package:win": "node scripts/package-windows.mjs",
+    "test:viewer": "node --test src/main/viewer*.test.mjs scripts/package-windows.test.mjs",
+    "dev": "node esbuild.config.mjs && electron .",
+    "preview:pet": "node esbuild.config.mjs && electron . --pet-preview",
+    "start": "electron .",
+    "package": "node esbuild.config.mjs && electron-builder"
+  },
+  "//build-native": "serialport 含原生模块 @serialport/bindings-cpp。electron-builder 打包时用 pnpm.node-linker=hoisted + asarUnpack 把 .node 解包到 asar 外（asar 内无法 dlopen）。运行 dev 不受影响（tsx 直跑用本仓 node_modules）。",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@serialport/bindings-cpp"
+    ]
+  },
+  "dependencies": {
+    "fastify": "^5.2.0",
+    "serialport": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "electron": "^43.4.1",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Agent Dashboard Viewer</title>
+<link rel="stylesheet" href="viewer.css">
+<script src="viewer.js" defer></script>
+</head>
+<body>
+<header><div><small>AGENT DASHBOARD</small><h1>中心查看端</h1></div><span id="connection">正在读取配置</span></header>
+<nav><button id="tab-sessions" aria-pressed="true">会话看板</button><button id="tab-settings" aria-pressed="false">中心与更新</button><button id="pet-toggle">显示桌宠</button></nav>
+<main>
+<section id="sessions">
+<div class="summary"><span>全部设备</span><strong id="total">0 个会话</strong><span id="counts"></span></div>
+<div id="session-list"></div>
+</section>
+<section id="settings" hidden>
+<h2>连接已有中心</h2>
+<p>本应用仅查看中心状态，不采集本机 Agent，不启动本地服务，也不连接 USB 设备。</p>
+<form id="config-form">
+<label for="center-url">中心地址</label><input id="center-url" type="url" required placeholder="https://dashboard.example.com" autocomplete="off">
+<p class="hint">填写中心根地址。若中心在另一台电脑，不能使用 localhost。</p>
+<label for="center-token">中心鉴权 Token</label><input id="center-token" type="password" placeholder="中心未开启鉴权时留空" autocomplete="off">
+<button type="submit" id="save" class="primary">保存并连接</button><span id="save-result" role="status"></span>
+</form>
+<div class="update"><h2>应用更新 <span id="version"></span></h2>
+<p>从私有 GitHub 仓库检查 Windows 查看端安装包。更新保留中心配置和桌宠偏好。</p>
+<label for="update-token">GitHub 更新令牌</label><input id="update-token" type="password" placeholder="fine-grained PAT · 仅本仓库 Contents:Read" autocomplete="off">
+<div class="actions"><button id="save-token">保存令牌</button><button id="check-update">检查更新</button><button id="install-update" class="primary" hidden>下载并安装</button></div>
+<p id="update-result" role="status">尚未检查更新</p><progress id="progress" max="100" value="0" hidden></progress>
+</div>
+</section>
+</main>
+<footer>只读展示 · 状态由已有 Collector 上报至中心</footer>
+</body>
+</html>

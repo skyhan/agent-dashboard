@@ -1,0 +1,11 @@
+{
+  "name": "agent-dashboard-tools",
+  "private": true,
+  "description": "构建期工具：生成固件用的中文 VLW 字体。不参与 server 运行时。",
+  "scripts": {
+    "build-font": "./build-font.sh"
+  },
+  "dependencies": {
+    "opentype.js": "1.3.4"
+  }
+}

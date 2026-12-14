@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-viewer/
+.viewer-tools/
+release/
+
+# Electron 下载缓存
+*.blockmap
+main.cjs

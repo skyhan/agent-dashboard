@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Agent Dashboard · 桌宠</title>
+  <link rel="stylesheet" href="pet.css">
+</head>
+<body data-state="OFFLINE">
+  <main id="pet-root">
+    <section id="panel" data-interactive hidden aria-label="会话状态">
+      <header>
+        <h1>AGENT 看板 <span id="demo-label" hidden>演示</span></h1>
+        <button class="icon-button" id="collapse" aria-label="收起会话列表" title="收起">−</button>
+      </header>
+      <div class="scope-row">
+        <div class="scope-switch" role="group" aria-label="设备范围"><button id="scope-local" aria-pressed="true">本机</button><button id="scope-all" aria-pressed="false">全部设备</button></div>
+        <div class="counts" aria-label="会话统计">
+          <span title="等待处理"><i class="dot waiting"></i><span class="sr-only">等待</span><b id="waiting-count">0</b></span>
+          <span title="运行中"><i class="dot busy"></i><span class="sr-only">运行</span><b id="busy-count">0</b></span>
+          <span title="异常"><i class="dot error"></i><span class="sr-only">异常</span><b id="error-count">0</b></span>
+          <span title="空闲"><i class="dot idle"></i><span class="sr-only">空闲</span><b id="idle-count">0</b></span>
+        </div>
+      </div>
+      <div id="session-list">
+        <canvas id="session-canvas" width="480" height="320" role="img" aria-label="会话看板"></canvas>
+        <span id="connection" class="sr-only" aria-live="polite">正在连接</span>
+        <div id="session-a11y" class="sr-only"></div>
+      </div>
+      <div class="panel-footer"><span id="session-total">暂无会话</span><div class="page-controls sr-only"><button id="page-prev" aria-label="上一页">‹</button><span id="page-label">1/1</span><button id="page-next" aria-label="下一页">›</button></div><button id="dashboard">打开看板 <span aria-hidden="true">↗</span></button></div>
+      <div class="preferences"><div class="toggles"><button id="motion" aria-pressed="false"><span class="toggle-track"><i></i></span>静态模式</button><button id="sound" aria-pressed="true" title="任务完成时播放提示音"><span class="toggle-track"><i></i></span>提示音</button></div><button id="hide">隐藏桌宠</button></div>
+    </section>
+    <button id="completion-notice" data-interactive hidden aria-label="查看刚结束的会话">
+      <span class="completion-heading"><span class="completion-check" aria-hidden="true">✓</span><span id="completion-heading">已完成</span><span class="completion-open" aria-hidden="true">↗</span></span>
+      <span id="completion-title"></span>
+      <span id="completion-context"></span>
+    </button>
+    <span id="completion-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+    <div id="companion">
+      <button id="pet" data-interactive aria-label="展开会话列表，可拖动桌宠" aria-expanded="false">
+        <span id="completion-ring" aria-hidden="true"></span>
+        <svg id="pet-cat" viewBox="0 0 160 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <ellipse cx="80" cy="119" rx="43" ry="5" fill="#162626" opacity=".12"/>
+          <g id="cat-body" stroke="#243434" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <path id="cat-tail" d="M113 100C135 104 143 90 131 83C125 79 120 87 126 90" fill="#D7EBE1"/>
+            <path d="M54 79C45 90 43 109 51 115C57 119 66 116 72 114H90C99 119 114 117 115 109C114 99 109 87 103 80" fill="#F4F1E8"/>
+            <path d="M64 91C68 98 66 110 63 115M95 92C92 101 94 110 98 115"/>
+            <path d="M51 40L44 15C44 10 48 9 51 12L70 29C79 27 85 27 92 29L110 12C114 9 117 11 116 16L111 42C122 60 116 80 101 86C86 92 59 88 48 80C35 71 35 53 51 40Z" fill="#F4F1E8"/>
+            <path d="M50 20L54 36L63 31Z" fill="#EAB4A5" stroke="none"/><path d="M110 20L98 31L108 37Z" fill="#EAB4A5" stroke="none"/>
+            <path d="M72 31L76 39M84 31L83 38" stroke="#BECFC3"/>
+            <g id="cat-eyes" fill="#243434" stroke="none"><ellipse cx="61" cy="58" rx="4" ry="5.5"/><ellipse cx="96" cy="58" rx="4" ry="5.5"/></g>
+            <g id="cat-sleepy-eyes"><path d="M56 59L65 59M91 59L100 59"/></g>
+            <ellipse cx="52" cy="67" rx="7" ry="3.5" fill="#EAB4A5" stroke="none" opacity=".65"/><ellipse cx="105" cy="67" rx="7" ry="3.5" fill="#EAB4A5" stroke="none" opacity=".65"/>
+            <path d="M76 66H82L79 69Z" fill="#B58277" stroke="#B58277" stroke-width="1.5"/>
+            <path d="M79 70C79 75 72 76 71 72M79 70C79 75 86 76 88 72" stroke-width="2"/>
+            <path d="M44 65L34 62M44 72L35 74M114 65L124 62M114 72L124 74" stroke-width="1.8"/>
+            <path d="M64 86C72 91 91 92 101 85L96 95C84 100 71 96 65 94Z" class="cat-scarf" stroke-width="2"/>
+            <path d="M96 93L105 105L93 108L89 96" class="cat-scarf" stroke-width="2"/>
+            <circle cx="80" cy="95" r="3" fill="#F4D27C" stroke-width="1.4"/>
+          </g>
+        </svg>
+        <span id="status-mark" aria-hidden="true"><span id="mark-text">?</span></span>
+        <span id="badge" hidden>0</span>
+      </button>
+      <button id="resize-handle" data-interactive aria-label="拖动调整桌宠大小，方向键微调，双击恢复默认" title="拖动缩放 · 双击恢复默认 · 方向键微调">
+        <svg viewBox="0 0 20 20" width="8" height="8" fill="none" aria-hidden="true"><path d="M3 8V3h5M12 17h5v-5M3 3l14 14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <output id="resize-size" aria-live="polite" hidden>124 px</output>
+      <button id="status-chip" data-interactive aria-label="查看会话状态"><i class="status-dot"></i><span id="status-text" aria-live="polite">连接中</span></button>
+    </div>
+    <div id="preview-toolbar" hidden data-interactive><span>只读外观演示</span><select id="demo-state" aria-label="演示状态"><option value="WAITING">等待处理</option><option value="BUSY">运行中</option><option value="ERROR">异常</option><option value="IDLE">空闲</option><option value="OFFLINE">断线</option></select><button id="demo-complete">演示单个完成</button><button id="demo-complete-many">演示连续完成</button><button id="demo-ended">演示本轮结束</button></div>
+  </main>
+  <script src="session-view.js"></script>
+  <script src="pet.js"></script>
+</body>
+</html>

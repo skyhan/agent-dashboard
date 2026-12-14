@@ -1,0 +1,22 @@
+# PlatformIO 构建产物与本地依赖缓存。
+# .pio/ 里是下载的工具链、编译中间件和 firmware.bin，全部可由
+# `pio run` 重新生成，体积几百 MB，绝不入库。
+.pio/
+
+# WiFi 密码与服务端地址 —— 绝不入库。
+# 模板是 src/config.example.h，复制后填写：
+#   cp src/config.example.h src/config.h
+src/config.h
+
+# 构建与下载日志（首次拉工具链时产生，仅本地排查用）
+build.log
+download.log
+
+# PlatformIO 生成的 IDE 配置（因机器而异）
+.vscode/
+.clangd
+compile_commands.json
+
+# 触摸校准数据：每块板的电阻屏 ADC 映射系数都不同，
+# 是设备个体数据，不应共享到仓库。
+touch_calibration.txt

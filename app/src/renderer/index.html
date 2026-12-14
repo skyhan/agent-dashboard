@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Dashboard Collector</title>
+<style>
+  :root { --ink:#ddd; --dim:#888; --faint:#555; --line:#2a2a2a; --accent:#7aa6c2; --ok:#3ad06a; --warn:#e0a458; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background:#0d0d0f; color:var(--ink); margin:0;
+    font:13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* ── 整体：左 nav + 右内容（与主进程 NAV_W 对齐，叠层盖住右侧内容区）── */
+  .app { display:flex; height:100vh; }
+  .nav {
+    width:176px; flex:0 0 176px; background:#0a0a0c; border-right:1px solid var(--line);
+    display:flex; flex-direction:column; padding:14px 0 12px; overflow:hidden;
+  }
+  .brand { padding:0 16px 14px; font-size:13px; font-weight:600; line-height:1.3; color:var(--ink); border-bottom:1px solid var(--line); }
+  .tabs { display:flex; flex-direction:column; padding:8px 0; }
+  .tab {
+    background:none; border:none; text-align:left; cursor:pointer; color:var(--dim);
+    padding:9px 16px; font:13px ui-monospace, monospace; border-left:2px solid transparent;
+  }
+  .tab:hover { color:var(--ink); }
+  .tab.on { color:var(--ink); border-left-color:var(--accent); background:#15151a; }
+  .nav-status { margin-top:auto; padding:10px 16px 0; font-size:11px; color:var(--dim); border-top:1px solid var(--line); }
+  .nav-status b { color:var(--ok); font-weight:600; }
+  .nav-status b.off { color:var(--warn); }
+  .nav-status .dim { color:var(--faint); }
+
+  .content { flex:1; overflow-y:auto; padding:16px 24px 40px; }
+  .content-inner { max-width:760px; }
+
+  h1 { font-size:15px; font-weight:600; margin:0 0 2px; }
+  .sub { color:var(--faint); font-size:11px; margin-bottom:14px; line-height:1.6; }
+  .sub b { color:var(--ok); font-weight:600; }
+  .sub b.off { color:var(--warn); }
+
+  .field { margin-bottom:11px; }
+  label { display:block; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.05em; margin-bottom:3px; }
+  input[type=text], input[type=number], input[type=password] {
+    width:100%; background:#1b1b1f; color:var(--ink); border:1px solid #333;
+    border-radius:4px; padding:6px 8px; font:13px ui-monospace, monospace; outline:none;
+  }
+  input:focus { border-color:var(--accent); }
+  input[type=number] { width:110px; }
+
+  .switches { display:flex; gap:16px; margin-bottom:4px; flex-wrap:wrap; }
+  .switch { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .switch input { width:15px; height:15px; accent-color:var(--accent); cursor:pointer; }
+  .switch span { font-size:12px; }
+
+  .agents { margin:8px 0 14px; color:var(--faint); font-size:11px; line-height:1.7; }
+  .agents .on { color:var(--ok); }
+  .agents .off { color:var(--warn); }
+
+  button {
+    background:#1b1b1f; color:#ccc; border:1px solid #333; border-radius:4px;
+    padding:7px 16px; font:13px ui-monospace, monospace; cursor:pointer;
+  }
+  button:hover { border-color:var(--accent); color:var(--ink); }
+  button.primary { background:#2a3a46; border-color:#3a5a6e; color:#cfe6f0; }
+  button:disabled { opacity:.5; cursor:default; }
+  .actions { display:flex; gap:8px; align-items:center; }
+  #saved { color:var(--ok); font-size:11px; opacity:0; transition:opacity .3s; }
+
+  .log-wrap { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+  .log-wrap h2 { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); font-weight:600; margin:0 0 6px; }
+  #log {
+    background:#08080a; border:1px solid var(--line); border-radius:4px;
+    padding:8px; height:220px; overflow-y:auto; font:11px/1.4 ui-monospace, monospace;
+    white-space:pre-wrap; word-break:break-all; -webkit-user-select:text; user-select:text;
+  }
+  #log .warn { color:var(--warn); }
+  #log .err { color:#e05858; }
+  #log .info { color:var(--dim); }
+  .hooks-wrap { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+  .hooks-wrap h2 { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); font-weight:600; margin:0 0 4px; }
+  .hooks-hint { color:var(--faint); font-size:11px; margin-bottom:8px; line-height:1.6; }
+  .hook-result { margin-top:8px; }
+  .hook-result .hk { font-size:11px; line-height:1.6; }
+  .hook-result .ok { color:var(--ok); }
+  .hook-result .dim { color:var(--dim); }
+  .hook-result .warn { color:var(--warn); }
+  .hook-result .err { color:#e05858; }
+
+  .update-wrap { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+  .update-wrap h2 { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); font-weight:600; margin:0 0 8px; }
+  .update-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .update-row #updateStatus { flex:1; min-width:120px; font-size:12px; color:var(--ink); }
+  .update-row #updateStatus .new { color:var(--ok); font-weight:600; }
+  .update-row #updateStatus .err { color:#e05858; }
+  .update-row #updateStatus .dim { color:var(--dim); }
+  .update-progress { display:flex; align-items:center; gap:8px; margin-top:8px; }
+  .update-progress .bar { flex:1; height:8px; background:#1b1b1f; border:1px solid #333; border-radius:4px; overflow:hidden; }
+  .update-progress .fill { height:100%; width:0%; background:var(--accent); transition:width .15s; }
+  .update-progress #updatePct { font-size:11px; color:var(--dim); width:42px; text-align:right; }
+  .token-row { margin-top:10px; }
+  .token-row .actions { margin-top:6px; }
+  #tokenSaved { color:var(--ok); font-size:11px; opacity:0; transition:opacity .3s; }
+.fallback-wrap { margin-top:16px; border-top:1px solid var(--line); padding-top:12px; }
+.fallback-wrap h2 { font-size:11px; text-transform:uppercase; letter-spacing:.09em; color:var(--dim); font-weight:600; margin:0 0 6px; }
+.fallback-hint { color:var(--faint); font-size:11px; margin-bottom:8px; line-height:1.6; }
+.fallback-wrap .actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#localStatus .on { color:var(--ok); }
+#localStatus .off { color:var(--warn); }
+#localStatus .ext { color:var(--accent); }
+#restartLocal { font-size:12px; padding:4px 10px; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- 左侧 nav：永远在前（叠层从 NAV_W 往右铺，盖不到这里） -->
+    <nav class="nav">
+      <div class="brand">Agent<br>Dashboard</div>
+      <div class="tabs">
+        <button class="tab" data-tab="dashboard">看板</button>
+        <button class="tab" data-tab="devices">设备</button>
+        <button class="tab" data-tab="settings">设置</button>
+      </div>
+      <div class="nav-status" id="navStatus">读取状态中…</div>
+    </nav>
+
+    <!-- 右侧内容：设置页（看板/设备 tab 时被叠层盖住，切回设置才露出） -->
+    <main class="content">
+      <div class="content-inner">
+        <h1>Agent Dashboard Collector</h1>
+        <div class="sub" id="status">读取状态中…</div>
+
+        <div class="field">
+          <label>中心地址 (centerUrl)</label>
+          <input type="text" id="centerUrl" placeholder="http://localhost:8787">
+        </div>
+
+        <div class="field">
+          <label>鉴权 Token（留空=本地免鉴权）</label>
+          <input type="password" id="token" placeholder="中心未开鉴权时留空">
+        </div>
+
+        <div class="field">
+          <label>设备名（留空=hostname）</label>
+          <input type="text" id="deviceName" placeholder="如 公司MBP">
+        </div>
+
+        <div class="field">
+          <label>本地端口（hook 打这里）</label>
+          <input type="number" id="port" min="1024" max="65535">
+        </div>
+
+        <div class="field">
+          <label>启用插件</label>
+          <div class="switches">
+            <label class="switch"><input type="checkbox" id="en-claude"><span>Claude</span></label>
+            <label class="switch"><input type="checkbox" id="en-codex"><span>Codex</span></label>
+            <label class="switch"><input type="checkbox" id="en-pi"><span>Pi</span></label>
+            <label class="switch"><input type="checkbox" id="en-workbuddy"><span>WorkBuddy</span></label>
+            <label class="switch"><input type="checkbox" id="en-probe"><span>探针落盘</span></label>
+          </div>
+          <div class="agents" id="agents"></div>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="save">保存并重启采集</button>
+          <button id="restart">仅重启采集</button>
+          <span id="saved">已保存</span>
+        </div>
+
+<div class="fallback-wrap">
+<h2>本地兜底</h2>
+<div class="fallback-hint">云端不可达时，在此进程内启动一个本地 server 做兜底。启动后会自动切 centerUrl 到 127.0.0.1:8787 并热重启 collector；关闭后恢复原地址。若 8787 已有常驻 server（如历史本地进程），会直接复用并标记为外部。</div>
+<div class="actions">
+<button id="startLocal" class="primary">启动本地兜底</button>
+<button id="stopLocal" style="display:none">关闭本地兜底</button>
+<button id="restartLocal" style="display:none">重启</button>
+<span id="localStatus" class="dim" style="font-size:12px"></span>
+</div>
+</div>
+
+        <div class="hooks-wrap">
+          <h2>Agent Hooks</h2>
+          <div class="hooks-hint">把 Claude / Codex / WorkBuddy 的 hook 和 Pi 扩展指向本机 collector（:8788）。改前自动备份到 ~/.agent-dashboard-backup/。Claude 重启即生效；Codex 需在 app 内信任一次。</div>
+          <div class="actions">
+            <button id="installHooks">安装 / 重装 agent hooks</button>
+          </div>
+          <div id="hookResult" class="hook-result"></div>
+        </div>
+
+        <div class="update-wrap">
+          <h2>更新</h2>
+          <div class="update-row">
+            <span id="updateStatus">当前版本 …</span>
+            <button id="checkUpdate">检查更新</button>
+            <button id="doUpdate" class="primary" style="display:none">立即更新</button>
+          </div>
+          <div id="updateProgress" class="update-progress" style="display:none">
+            <div class="bar"><div id="updateBar" class="fill"></div></div>
+            <span id="updatePct">0%</span>
+          </div>
+          <div class="field token-row">
+            <label>GitHub 更新令牌（fine-grained，Contents:Read，仅本仓库）</label>
+            <input type="password" id="updateToken" placeholder="github_pat_…">
+            <div class="actions">
+              <button id="saveToken">保存令牌</button>
+              <span id="tokenSaved">已保存</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="log-wrap">
+          <h2>日志</h2>
+          <div id="log"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const api = window.collector;
+
+async function init() {
+  const cfg = await api.readConfig();
+  $('centerUrl').value = cfg.centerUrl;
+  $('token').value = cfg.token;
+  $('deviceName').value = cfg.deviceName;
+  $('port').value = cfg.port;
+  $('en-claude').checked = cfg.enabled.claude;
+  $('en-codex').checked = cfg.enabled.codex;
+  $('en-pi').checked = cfg.enabled.pi;
+  $('en-workbuddy').checked = cfg.enabled.workbuddy ?? true;
+  $('en-probe').checked = cfg.probe;
+
+  api.onStatus(renderStatus);
+  api.onLog(appendLog);
+  // 启动时也主动取一次状态
+  renderStatus(await api.getStatus());
+}
+
+function renderStatus(s) {
+  if (!s || !s.running) {
+    $('status').innerHTML = '采集 <b class="off">未运行</b>';
+    $('navStatus').innerHTML = '<b class="off">未运行</b>';
+    return;
+  }
+  const agents = (s.agents || []).map((a) => {
+    const cls = a.enabled && a.present ? 'on' : 'off';
+    const tag = a.enabled ? (a.present ? '✓' : '✗未检测') : '禁用';
+    return `<span class="${cls}">${a.label} ${tag}</span>`;
+  }).join('  ');
+  $('status').innerHTML = `采集 <b>运行中</b> · ${s.deviceId} · :${s.port} → ${s.centerUrl}<br>${agents}`;
+  const onCount = (s.agents || []).filter((a) => a.enabled && a.present).length;
+  $('navStatus').innerHTML = `<b>运行中</b><br><span class="dim">${onCount} 个 agent</span>`;
+}
+
+function appendLog(line) {
+  const el = $('log');
+  const div = document.createElement('div');
+  let cls = 'info';
+  if (line.includes(' WARN ')) cls = 'warn';
+  else if (line.includes('ERROR')) cls = 'err';
+  div.className = cls;
+  div.textContent = line;
+  el.appendChild(div);
+  el.scrollTop = el.scrollHeight;
+  // 限制 DOM 节点数，避免长时间运行堆积
+  while (el.childNodes.length > 500) el.removeChild(el.firstChild);
+}
+
+function gatherConfig() {
+  return {
+    centerUrl: $('centerUrl').value.trim() || 'http://localhost:8787',
+    token: $('token').value,
+    deviceName: $('deviceName').value.trim(),
+    port: parseInt($('port').value, 10) || 8788,
+    enabled: {
+      claude: $('en-claude').checked,
+      codex: $('en-codex').checked,
+      pi: $('en-pi').checked,
+      workbuddy: $('en-workbuddy').checked,
+    },
+    probe: $('en-probe').checked,
+  };
+}
+
+$('save').addEventListener('click', async () => {
+  $('save').disabled = true;
+  try {
+    await api.saveConfig(gatherConfig());
+    flashSaved();
+  } finally {
+    $('save').disabled = false;
+  }
+});
+
+function flashSaved() {
+  const s = $('saved');
+  s.style.opacity = '1';
+  setTimeout(() => { s.style.opacity = '0'; }, 1500);
+}
+
+$('installHooks').addEventListener('click', async () => {
+  const btn = $('installHooks');
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '安装中…';
+  try {
+    renderHooks(await api.installHooks());
+  } catch (e) {
+    renderHooks({
+      errors: [String(e)], claude: { action: 'error' }, codex: { action: 'error' },
+      workbuddy: { action: 'error' },
+      reporter: { path: '', refreshed: false }, backupDir: null,
+    });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+});
+
+function renderHooks(r) {
+  const el = $('hookResult');
+  const row = (label, t) => {
+    const map = { installed: ['ok', '✓'], exists: ['dim', '·'], 'missing-app': ['warn', '!'], error: ['err', '✗'] };
+    const [cls, icon] = map[t.action] || ['err', '?'];
+    return `<div class="hk ${cls}">${icon} ${label}: ${t.detail || t.action}</div>`;
+  };
+  let html = row('Claude', r.claude);
+  html += row('Codex', r.codex);
+  if (r.pi) html += row('Pi', r.pi);
+  if (r.workbuddy) html += row('WorkBuddy', r.workbuddy);
+  if (r.reporter && r.reporter.path) {
+    html += `<div class="hk dim">reporter: ${r.reporter.path}${r.reporter.refreshed ? '（已刷新）' : '（未变）'}</div>`;
+  }
+  if (r.backupDir) html += `<div class="hk dim">备份: ${r.backupDir}</div>`;
+  (r.errors || []).forEach((e) => { html += `<div class="hk err">✗ ${e}</div>`; });
+  // Codex 信任提醒：hooks 已就位（本次新装或早已存在）都要提醒去 Codex 里点一次信任
+  if (r.codex && (r.codex.action === 'installed' || r.codex.action === 'exists')) {
+    html += `<div class="hk warn">⚠ Codex: 打开 Codex →「设置 &gt; 钩子」或 /hooks → 信任 agent-dashboard 的 hook（只一次），否则不触发。Claude 无此步，重启即生效。</div>`;
+  }
+  el.innerHTML = html;
+}
+
+// ── 本地兜底 server ──
+async function initLocalServer() {
+const status = await api.getLocalServerStatus();
+renderLocalServer(status);
+api.onLocalServerStatus(renderLocalServer);
+}
+
+function renderLocalServer(s) {
+const running = !!s?.running;
+const mode = s?.mode;
+$('startLocal').style.display = running ? 'none' : '';
+$('stopLocal').style.display = running ? '' : 'none';
+// 重启按钮：运行中（进程内 or 外部）都显示
+$('restartLocal').style.display = running ? '' : 'none';
+if (mode === 'in-process') {
+$('localStatus').innerHTML = '<span class="on">● 进程内运行中（8787）</span>';
+} else if (mode === 'external') {
+$('localStatus').innerHTML = '<span class="ext">● 外部 server 已在运行（8787），已复用</span>';
+} else {
+$('localStatus').innerHTML = '<span class="off">○ 未启用</span>';
+}
+}
+
+$('startLocal').addEventListener('click', async () => {
+const btn = $('startLocal');
+btn.disabled = true;
+const old = btn.textContent;
+btn.textContent = '启动中…';
+try {
+await api.startLocalServer();
+} catch (e) {
+$('localStatus').innerHTML = `<span class="off">启动失败：${String(e)}</span>`;
+} finally {
+btn.disabled = false;
+btn.textContent = old;
+}
+});
+
+$('restartLocal').addEventListener('click', async () => {
+const btn = $('restartLocal');
+btn.disabled = true;
+const old = btn.textContent;
+btn.textContent = '重启中…';
+try {
+await api.restartLocalServer();
+} catch (e) {
+$('localStatus').innerHTML = `<span class="off">重启失败：${String(e)}</span>`;
+} finally {
+btn.disabled = false;
+btn.textContent = old;
+}
+});
+
+$('stopLocal').addEventListener('click', async () => {
+const btn = $('stopLocal');
+btn.disabled = true;
+const old = btn.textContent;
+btn.textContent = '关闭中…';
+try {
+await api.stopLocalServer();
+} catch (e) {
+$('localStatus').innerHTML = `<span class="off">关闭失败：${String(e)}</span>`;
+} finally {
+btn.disabled = false;
+btn.textContent = old;
+}
+});
+
+// ── 自动更新 ──
+async function initUpdate() {
+  const ver = await api.getAppVersion();
+  $('updateStatus').innerHTML = `当前版本 <span class="dim">${ver}</span>`;
+  $('updateToken').value = await api.getUpdateToken();
+  api.onUpdateInfo(renderUpdate);
+  api.onUpdateProgress(onProgress);
+  api.onUpdateStatus(onStatus);
+}
+
+function renderUpdate(info) {
+  const ver = info.currentVersion || '?';
+  $('updateProgress').style.display = 'none';
+  $('doUpdate').disabled = false;
+  if (info.hasUpdate) {
+    $('updateStatus').innerHTML = `有新版本 <span class="new">${info.latestVersion}</span>（当前 <span class="dim">${ver}</span>）`;
+    $('doUpdate').style.display = '';
+  } else {
+    $('doUpdate').style.display = 'none';
+    if (info.error) {
+      $('updateStatus').innerHTML = `当前版本 <span class="dim">${ver}</span> · <span class="err">${info.error}</span>`;
+    } else {
+      $('updateStatus').innerHTML = `当前版本 <span class="dim">${ver}</span> · 已是最新`;
+    }
+  }
+}
+
+function onProgress(p) {
+  $('updateProgress').style.display = '';
+  const pct = p.total > 0 ? Math.min(100, Math.round((p.received / p.total) * 100)) : 0;
+  $('updateBar').style.width = pct + '%';
+  $('updatePct').textContent = pct + '%';
+}
+
+function onStatus(s) {
+  if (s.phase === 'downloading') {
+    $('updateProgress').style.display = '';
+    $('doUpdate').disabled = true;
+  } else if (s.phase === 'restarting') {
+    $('updateStatus').innerHTML = `重启中…新版本即将启动`;
+    $('doUpdate').disabled = true;
+  } else if (s.phase === 'error') {
+    $('updateStatus').innerHTML = `更新失败：<span class="err">${s.error || ''}</span>`;
+    $('doUpdate').disabled = false;
+    $('doUpdate').style.display = 'none';
+    $('updateProgress').style.display = 'none';
+  }
+}
+
+$('checkUpdate').addEventListener('click', async () => {
+  const btn = $('checkUpdate');
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '检查中…';
+  try {
+    renderUpdate(await api.checkForUpdates());
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+});
+
+$('doUpdate').addEventListener('click', async () => {
+  $('doUpdate').disabled = true;
+  await api.doUpdate();
+});
+
+$('saveToken').addEventListener('click', async () => {
+  const btn = $('saveToken');
+  btn.disabled = true;
+  try {
+    await api.setUpdateToken($('updateToken').value);
+    const s = $('tokenSaved');
+    s.style.opacity = '1';
+    setTimeout(() => { s.style.opacity = '0'; }, 1500);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ── 左侧 tab 切换 ──
+function setActiveTab(t) {
+  document.querySelectorAll('.tab').forEach((b) =>
+    b.classList.toggle('on', b.dataset.tab === t));
+}
+document.querySelectorAll('.tab').forEach((b) => {
+  b.addEventListener('click', () => {
+    const t = b.dataset.tab;
+    setActiveTab(t);     // 乐观高亮，主进程会再确认
+    api.switchTab(t);
+  });
+});
+api.onTabChanged((t) => setActiveTab(t));
+setActiveTab('dashboard'); // 默认看板（主进程切完会再发 tab:changed 校正）
+
+init();
+initLocalServer();
+initUpdate();
+</script>
+</body>
+</html>
