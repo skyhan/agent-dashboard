@@ -37,3 +37,6 @@ tsx-*/
 
 # Archify 工作目录（可再生的图表中间产物）
 .archify/
+
+# Playwright CLI 会话缓存
+.playwright-cli/

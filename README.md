@@ -13,6 +13,20 @@ Web 控制台**。
 
 ---
 
+## 界面
+
+浏览器里的控制台同时是**屏幕模拟器**——那块 480×320 的 canvas 就是 ESP32 固件逐像素复刻的对象：
+
+![Web 控制台](docs/screenshots/dashboard.png)
+
+桌面端带一只桌宠，点开就是同一份会话列表：
+
+<img src="docs/screenshots/pet.png" width="380" alt="桌面端桌宠">
+
+> 以上截图使用**全 mock 数据**，与任何真实会话无关。
+
+---
+
 ## 部署形态
 
 系统分三层：
