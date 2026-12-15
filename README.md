@@ -1,5 +1,12 @@
 # Agent Dashboard
 
+**English summary** — A self-hosted dashboard for local AI coding agents (Claude Code, Codex,
+Pi, WorkBuddy). It shows what each session is actually doing — busy, waiting on you, or failed —
+on three surfaces that share one state stream: an ESP32 screen, a desktop pet, or the web
+console. Not "is the process alive": the real working state, updated in under a second.
+
+---
+
 把本机 AI Agent（Claude Code / Codex / Pi / WorkBuddy）的**真实工作状态**——在忙、在等你、
 还是报错了——同步到任意一块屏幕上：**ESP32 彩屏、桌面端的托盘 app 与桌宠、浏览器里的
 Web 控制台**。
