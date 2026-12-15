@@ -1,9 +1,13 @@
-# ESP32 Agent Dashboard
+# Agent Dashboard
 
-桌面物理仪表盘：用一块 ESP32 彩屏实时显示本机上 AI Agent
-（Claude Code / Codex / Pi / WorkBuddy）的**真实工作状态** —— 在忙、在等你、还是报错了。
+把本机 AI Agent（Claude Code / Codex / Pi / WorkBuddy）的**真实工作状态**——在忙、在等你、
+还是报错了——同步到任意一块屏幕上：**ESP32 彩屏、桌面端的托盘 app 与桌宠、浏览器里的
+Web 控制台**。
 
 不是「进程在不在」—— 那种做法屏幕上永远是一排绿灯，没有信息量。
+
+> **ESP32 只是展示方式之一。** 三个展示端消费同一份状态数据，看到的是同一件事；
+> 换块屏幕只换渲染层，采集与状态机完全不动。
 
 **当前状态：已完工并在实机运行**，后续主要是显示效果的持续优化。
 
@@ -11,9 +15,19 @@
 
 ## 部署形态
 
-系统分两层：**中心 server**（纯状态机 + 对外服务，现已部署到一台云主机）+ **collector**（跑在每台 agent 机器上的菜单栏 app，负责本机采集 + 转发中心 + 串口桥推 ESP32）。下文 `cd server && pnpm dev` 是**本地开发 / 云不通时的兜底**；正式拓扑、上云细节、冻结设计决策见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+系统分三层：
 
-串口桥接 / 固件烧录的入口在 **collector 的「设备管理」页**（托盘菜单打开，`http://127.0.0.1:8788/control`），不再在云端看板页里。
+| 层 | 职责 | 部署位置 |
+|---|---|---|
+| **collector** | 本机采集（插件解析 hook / 扩展事件）、富信息解析、转发中心、串口桥 | 每台装了 agent 的机器 |
+| **中心 server** | 纯状态机 + HTTP/SSE API，不碰任何本机文件 | 一台云主机或局域网机器 |
+| **展示层** | 把同一份 `/api/screen` 渲染成 ESP32 彩屏、桌面 app / 桌宠、Web 控制台 | 各自设备 |
+
+![系统架构](docs/architecture.svg)
+
+下文 `cd server && pnpm dev` 是**本地开发 / 云不通时的兜底**；正式拓扑、上云细节、冻结设计决策见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)。
+
+串口桥接 / 固件烧录的入口在 **collector 的「设备管理」页**（托盘菜单打开，`http://127.0.0.1:8788/control`），不在云端看板页里。
 
 ## 文档导航
 

@@ -34,3 +34,6 @@ tsx-*/
 
 # PlatformIO 的 Python venv（本地工具链，约 60MB，可由 pip 重建）
 .pio-venv/
+
+# Archify 工作目录（可再生的图表中间产物）
+.archify/
